@@ -1,0 +1,38 @@
+{
+  "systemName": "Bootforge OS",
+  "version": "3.0",
+  "boot": { "timeout": 2000, "init": "openApp:files" },
+  "desktop": {
+    "wallpaper": "linear-gradient(180deg,#7ec8e3 0%,#4a90c2 20%,#1e5a8a 45%,#0a2540 70%,#020710 100%)",
+    "accent": "#4af",
+    "themeFile": "/etc/theme.json",
+    "icons": [
+      { "id": "files",    "label": "Files",    "icon": "📁", "action": "openApp:files" },
+      { "id": "editor",   "label": "Editor",   "icon": "📝", "action": "openApp:editor" },
+      { "id": "terminal", "label": "Terminal", "icon": "⌨️", "action": "openApp:terminal" },
+      { "id": "system",   "label": "System",   "icon": "⚙️", "action": "openApp:system" },
+      { "id": "about",    "label": "About",    "icon": "ℹ️", "action": "openApp:about" }
+    ],
+    "pinned": [],
+    "startMenu": {
+      "title": "Bootforge OS",
+      "items": [
+        { "type": "app", "id": "files",    "label": "📁 File Explorer" },
+        { "type": "app", "id": "editor",   "label": "📝 Text Editor" },
+        { "type": "app", "id": "terminal", "label": "⌨️ Terminal" },
+        { "type": "app", "id": "system",   "label": "⚙️ Settings" },
+        { "type": "app", "id": "about",    "label": "ℹ️ About" },
+        { "type": "separator" },
+        { "type": "restart",  "label": "↻ Restart" },
+        { "type": "shutdown", "label": "⏻ Shutdown" }
+      ]
+    }
+  },
+  "apps": [
+    { "id": "files",    "title": "File Explorer",   "type": "builtin:explorer", "width": 760, "height": 480 },
+    { "id": "editor",   "title": "Text Editor",     "type": "builtin:editor", "filePath": "/home/user/notes.txt", "width": 600, "height": 420 },
+    { "id": "terminal", "title": "Terminal",        "type": "builtin:terminal", "width": 640, "height": 420 },
+    { "id": "system",   "title": "System Settings", "type": "builtin:settings", "width": 560, "height": 420 },
+    { "id": "about",    "title": "About Bootforge", "type": "builtin:about", "width": 500, "height": 400 }
+  ]
+}

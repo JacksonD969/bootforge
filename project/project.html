@@ -1,0 +1,2552 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Bootforge Platform v4 — Control Everything</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/material-darker.min.css">
+<style>
+  :root {
+    --bg: #000308;
+    --fg: #e6f2ff;
+    --fg-dim: #a8c0d8;
+    --accent: #4af;
+    --accent-2: #f5a;
+    --accent-3: #5f5;
+    --gold: #ffd166;
+    --border: rgba(255,255,255,.12);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; background: var(--bg); color: var(--fg);
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, monospace;
+    overflow: hidden;
+  }
+  #screen { width: 100vw; height: 100vh; position: relative; overflow: hidden; }
+
+  /* ============ OCEAN BACKDROP ============ */
+  .ocean-bg {
+    position: absolute; inset: 0; z-index: 0; pointer-events: none;
+    background: linear-gradient(180deg,
+      #7ec8e3 0%, #4a90c2 12%, #1e5a8a 28%, #0a2540 45%,
+      #051227 62%, #020710 80%, #000308 100%);
+    opacity: .55;
+  }
+  .bubbles-bg { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+  .bubble-bg {
+    position: absolute; border-radius: 50%;
+    background: rgba(180, 230, 255, .12);
+    border: 1px solid rgba(180, 230, 255, .25);
+    animation: rise linear infinite; bottom: -50px;
+  }
+  @keyframes rise {
+    0% { transform: translateY(0) translateX(0); opacity: 0; }
+    10% { opacity: .6; } 90% { opacity: .6; }
+    100% { transform: translateY(-110vh) translateX(var(--drift, 20px)); opacity: 0; }
+  }
+
+  /* ============ BOOT ============ */
+  #boot {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 24px; z-index: 10;
+  }
+  #boot .logo-wrap { text-align: center; animation: fadeInDown 1s ease; }
+  #boot .logo-mark {
+    font-size: 60px; margin-bottom: 12px;
+    filter: drop-shadow(0 0 20px rgba(74,170,255,.6));
+    animation: float 4s ease-in-out infinite;
+  }
+  @keyframes float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-8px); }
+  }
+  #boot .logo {
+    font-size: clamp(32px, 6vw, 54px); font-weight: 800;
+    letter-spacing: -1px; line-height: 1;
+    background: linear-gradient(135deg, #fff8d0, #4af, #5f5, #f5a, #fff8d0);
+    background-size: 300% 300%;
+    -webkit-background-clip: text; background-clip: text;
+    color: transparent;
+    animation: gradientShift 4s ease infinite;
+  }
+  @keyframes gradientShift {
+    0%, 100% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+  }
+  @keyframes fadeInDown {
+    from { opacity: 0; transform: translateY(-20px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  #boot .sub {
+    font-size: 13px; color: rgba(230,242,255,.6);
+    letter-spacing: 2px; text-transform: uppercase; margin-top: 6px;
+  }
+  #boot .bar {
+    width: 320px; height: 4px; background: rgba(255,255,255,.08);
+    border-radius: 4px; overflow: hidden; margin-top: 20px;
+  }
+  #boot .bar > div {
+    height: 100%; width: 0;
+    background: linear-gradient(90deg, #4af, #5f5, #f5a);
+    border-radius: 4px; transition: width .1s linear;
+    box-shadow: 0 0 15px rgba(74,170,255,.6);
+  }
+  #boot .hint { font-size: 12px; color: rgba(230,242,255,.5); min-height: 16px; }
+  #boot .count { font-size: 11px; color: rgba(230,242,255,.35); font-family: monospace; }
+  #boot .keys {
+    position: absolute; bottom: 24px; left: 0; right: 0; text-align: center;
+    color: rgba(230,242,255,.4); font-size: 12px;
+  }
+  #boot .keys b {
+    color: var(--accent); padding: 2px 6px;
+    background: rgba(74,170,255,.1); border-radius: 4px;
+    border: 1px solid rgba(74,170,255,.3);
+  }
+
+  /* ============ BOOT MENU ============ */
+  #bootmenu {
+    position: absolute; inset: 0; background: rgba(2, 8, 20, .85);
+    backdrop-filter: blur(20px);
+    display: none; align-items: center; justify-content: center;
+    flex-direction: column; gap: 12px; z-index: 15;
+  }
+  #bootmenu h3 { color: var(--accent); margin-bottom: 8px; letter-spacing: 2px; }
+  #bootmenu .item {
+    padding: 10px 24px; min-width: 360px;
+    background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.1);
+    border-radius: 10px; cursor: pointer; transition: all .2s;
+    backdrop-filter: blur(10px);
+  }
+  #bootmenu .item:hover { border-color: var(--accent); background: rgba(74,170,255,.1); }
+  #bootmenu .item.sel { border-color: var(--accent); color: var(--gold); }
+
+  /* ============ BIOS ============ */
+  #bios {
+    position: absolute; inset: 0; display: none; flex-direction: column;
+    z-index: 20; backdrop-filter: blur(30px);
+    background: rgba(2, 8, 20, .55);
+  }
+  #bios .topbar {
+    padding: 12px 24px; display: flex; justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+    background: rgba(4, 20, 40, .35);
+    backdrop-filter: blur(20px); align-items: center;
+  }
+  #bios .topbar .brand {
+    display: flex; align-items: center; gap: 10px;
+    font-weight: 700; font-size: 15px; color: #fff;
+  }
+  #bios .topbar .brand .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 10px var(--accent);
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: .5; transform: scale(1.3); }
+  }
+  #bios .topbar .ver { font-size: 11px; color: var(--fg-dim); letter-spacing: 1.5px; }
+  #bios .tabs {
+    display: flex; gap: 4px; padding: 12px 24px;
+    border-bottom: 1px solid var(--border); flex-wrap: wrap;
+    background: rgba(4, 20, 40, .2);
+  }
+  #bios .tab {
+    padding: 6px 14px; cursor: pointer;
+    color: rgba(230,242,255,.6); font-size: 13px;
+    border-radius: 6px; transition: all .2s;
+    border: 1px solid transparent;
+  }
+  #bios .tab:hover { color: #fff; background: rgba(255,255,255,.05); }
+  #bios .tab.active {
+    background: rgba(74,170,255,.15); color: var(--accent);
+    border-color: rgba(74,170,255,.4);
+    box-shadow: 0 0 15px rgba(74,170,255,.2);
+  }
+  #bios .body { flex: 1; padding: 24px 32px; overflow: auto; font-size: 14px; }
+  #bios .footer {
+    padding: 10px 24px; border-top: 1px solid var(--border);
+    background: rgba(4, 20, 40, .3);
+    backdrop-filter: blur(20px);
+    display: flex; justify-content: space-between;
+    font-size: 11px; color: var(--fg-dim); font-family: monospace;
+  }
+  #bios .section-title {
+    color: var(--gold); font-size: 12px;
+    text-transform: uppercase; letter-spacing: 2px;
+    margin: 18px 0 10px; font-weight: 700;
+  }
+  #bios .section-title:first-child { margin-top: 0; }
+  #bios .row {
+    display: flex; justify-content: space-between;
+    padding: 8px 12px; cursor: pointer; border-radius: 6px;
+    transition: all .15s; border: 1px solid transparent;
+  }
+  #bios .row:hover { background: rgba(255,255,255,.04); }
+  #bios .row.sel {
+    background: rgba(74,170,255,.15);
+    border-color: rgba(74,170,255,.3); color: #fff;
+  }
+  #bios .label { color: var(--fg-dim); }
+  #bios .val { color: var(--fg); text-align: right; font-family: monospace; }
+  #bios .row.sel .val { color: var(--accent); }
+  #bios table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  #bios th {
+    text-align: left; padding: 8px 10px;
+    color: var(--fg-dim); font-size: 11px;
+    text-transform: uppercase; letter-spacing: 1.5px;
+    border-bottom: 1px solid var(--border); font-weight: 600;
+  }
+  #bios td { padding: 8px 10px; border-bottom: 1px solid rgba(255,255,255,.04); }
+  #bios tr:hover td { background: rgba(255,255,255,.03); }
+  #bios tr.sel td { background: rgba(74,170,255,.12); color: #fff; }
+  #bios button {
+    background: rgba(74,170,255,.12); color: var(--accent);
+    border: 1px solid rgba(74,170,255,.35);
+    padding: 6px 14px; border-radius: 6px;
+    font-family: inherit; font-size: 12px; cursor: pointer;
+    transition: all .2s;
+  }
+  #bios button:hover:not(:disabled) {
+    background: rgba(74,170,255,.25);
+    box-shadow: 0 0 15px rgba(74,170,255,.3);
+  }
+  #bios button:disabled { opacity: .35; cursor: not-allowed; }
+  #bios .warn-red {
+    background: rgba(255,50,50,.1); border: 1px solid rgba(255,50,50,.3);
+    padding: 10px 14px; color: #ff8888; font-size: 12px;
+    border-radius: 8px; margin-bottom: 12px;
+  }
+  #bios .warn-yellow {
+    background: rgba(255,180,50,.1); border: 1px solid rgba(255,180,50,.3);
+    padding: 10px 14px; color: #ffcc77; font-size: 12px;
+    border-radius: 8px; margin-bottom: 12px;
+  }
+  #bios .hint {
+    color: var(--fg-dim); font-size: 11px;
+    margin-top: 12px; line-height: 1.6;
+    padding: 10px 14px; background: rgba(255,255,255,.03);
+    border-radius: 6px; border-left: 2px solid var(--accent);
+  }
+  #bios .file-list {
+    background: rgba(0,0,0,.25); border: 1px solid var(--border);
+    border-radius: 8px; padding: 6px; max-height: 320px; overflow: auto;
+  }
+  #bios .file-row {
+    padding: 6px 10px; cursor: pointer;
+    display: flex; justify-content: space-between; font-size: 13px;
+    border-radius: 4px; transition: all .15s;
+  }
+  #bios .file-row:hover { background: rgba(255,255,255,.05); }
+  #bios .file-row.sel { background: rgba(74,170,255,.15); color: var(--accent); }
+
+  /* ============ CODE EDITOR ============ */
+  #codeEditor {
+    position: absolute; inset: 0; z-index: 150;
+    display: none; flex-direction: column;
+    background: rgba(2, 8, 20, .95);
+    backdrop-filter: blur(30px);
+  }
+  #codeEditor .ce-head {
+    padding: 12px 24px;
+    background: rgba(4, 20, 40, .5);
+    border-bottom: 1px solid var(--border);
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  #codeEditor .ce-head .title { color: var(--accent); font-weight: 600; font-size: 14px; font-family: monospace; }
+  #codeEditor .ce-head .actions { display: flex; gap: 8px; }
+  #codeEditor .ce-head button {
+    background: rgba(74,170,255,.15); color: var(--accent);
+    border: 1px solid rgba(74,170,255,.35);
+    padding: 6px 16px; border-radius: 6px;
+    font-family: inherit; font-size: 12px; cursor: pointer;
+    transition: all .2s;
+  }
+  #codeEditor .ce-head button:hover { background: rgba(74,170,255,.3); }
+  #codeEditor .ce-head button.primary {
+    background: linear-gradient(135deg, #4af, #1e6cff); color: #fff;
+    box-shadow: 0 0 15px rgba(74,170,255,.4);
+  }
+  #codeEditor .ce-head button.primary:hover {
+    box-shadow: 0 0 25px rgba(74,170,255,.7);
+  }
+  #codeEditor .ce-head button.danger {
+    background: rgba(255,85,102,.15); color: #ff5566;
+    border-color: rgba(255,85,102,.4);
+  }
+  #codeEditor .ce-body { flex: 1; display: flex; overflow: hidden; }
+  #codeEditor .ce-body .CodeMirror {
+    flex: 1; height: auto; font-size: 13px; line-height: 1.6;
+    font-family: 'JetBrains Mono', 'Courier New', monospace;
+  }
+  #codeEditor .ce-status {
+    padding: 6px 24px; font-size: 11px; color: var(--fg-dim);
+    background: rgba(4, 20, 40, .5);
+    border-top: 1px solid var(--border);
+    display: flex; justify-content: space-between;
+    font-family: monospace;
+  }
+
+  /* ============ LIVE PREVIEW ============ */
+  #livePreview {
+    position: absolute; inset: 0; z-index: 180;
+    display: none; flex-direction: column;
+    background: rgba(2, 8, 20, .98);
+    backdrop-filter: blur(30px);
+  }
+  #livePreview .lp-head {
+    padding: 10px 20px;
+    background: rgba(4, 20, 40, .7);
+    border-bottom: 1px solid var(--border);
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  #livePreview .lp-head .info { color: var(--accent); font-size: 13px; font-family: monospace; }
+  #livePreview .lp-head button {
+    background: rgba(255,85,102,.15); color: #ff5566;
+    border: 1px solid rgba(255,85,102,.4);
+    padding: 6px 16px; border-radius: 6px;
+    font-family: inherit; font-size: 12px; cursor: pointer;
+  }
+  #livePreview iframe {
+    flex: 1; border: none; background: #000;
+  }
+
+  /* ============ INSTALLER ============ */
+  #installer {
+    position: absolute; inset: 0; display: none;
+    flex-direction: column; align-items: center; justify-content: center;
+    gap: 22px; z-index: 10;
+    background: rgba(2, 8, 20, .7);
+    backdrop-filter: blur(30px);
+  }
+  #installer .title {
+    font-size: 22px; font-weight: 700;
+    background: linear-gradient(135deg, #4af, #5f5);
+    -webkit-background-clip: text; background-clip: text;
+    color: transparent; letter-spacing: 1px;
+  }
+  #installer .sub { font-size: 13px; color: var(--fg-dim); }
+  #installer .bar {
+    width: 60%; max-width: 520px; height: 8px;
+    background: rgba(255,255,255,.08);
+    border-radius: 8px; overflow: hidden;
+  }
+  #installer .bar > div {
+    height: 100%; width: 0;
+    background: linear-gradient(90deg, #4af, #5f5, #f5a);
+    box-shadow: 0 0 15px rgba(74,170,255,.6);
+    transition: width .15s linear;
+  }
+  #installer .pct { font-size: 18px; color: var(--accent); font-family: monospace; }
+  #installer .log {
+    width: 60%; max-width: 520px; height: 140px;
+    overflow: hidden; font-size: 11px; color: var(--fg-dim);
+    font-family: monospace;
+  }
+  #installer .log div { padding: 2px 0; }
+  #installer .log div.done { color: var(--accent-3); }
+
+  /* ============ MSGBOX ============ */
+  #msgbox {
+    position: absolute; inset: 0; display: none;
+    align-items: center; justify-content: center;
+    z-index: 200; background: rgba(0,0,0,.6);
+    backdrop-filter: blur(8px);
+  }
+  #msgbox .box {
+    background: rgba(4, 20, 40, .85);
+    border: 1px solid var(--border); border-radius: 14px;
+    padding: 28px 32px; max-width: 640px;
+    backdrop-filter: blur(30px);
+    box-shadow: 0 30px 80px rgba(0,0,0,.6);
+    animation: popIn .25s ease;
+  }
+  @keyframes popIn {
+    from { opacity: 0; transform: scale(.92); }
+    to { opacity: 1; transform: scale(1); }
+  }
+  #msgbox .title {
+    color: var(--gold); font-size: 17px; font-weight: 700;
+    margin-bottom: 14px;
+  }
+  #msgbox .text {
+    color: var(--fg); margin-bottom: 20px;
+    line-height: 1.6; white-space: pre-line; font-size: 13px;
+  }
+  #msgbox .btns { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
+  #msgbox button {
+    background: rgba(74,170,255,.15); color: var(--accent);
+    border: 1px solid rgba(74,170,255,.4);
+    padding: 8px 18px; border-radius: 8px;
+    font-family: inherit; font-size: 13px; cursor: pointer;
+    transition: all .2s;
+  }
+  #msgbox button:hover {
+    background: rgba(74,170,255,.3);
+    box-shadow: 0 0 20px rgba(74,170,255,.3);
+  }
+
+  /* ============ RUNTIME ============ */
+  #runtime {
+    position: absolute; inset: 0; display: none; flex-direction: column; z-index: 20;
+  }
+  #rtWallpaper {
+    position: absolute; inset: 0;
+    background-size: cover; background-position: center;
+    background: linear-gradient(180deg,
+      #7ec8e3 0%, #4a90c2 20%, #1e5a8a 45%,
+      #0a2540 70%, #020710 100%);
+  }
+  #rtWallpaper::after {
+    content: ''; position: absolute; inset: 0;
+    background: radial-gradient(circle at 20% 20%, rgba(255,248,208,.15), transparent 50%);
+  }
+  #hwBadge {
+    position: absolute; top: 12px; right: 12px;
+    background: rgba(4, 20, 40, .6); color: var(--fg-dim);
+    font-size: 10px; padding: 6px 12px; border-radius: 20px;
+    z-index: 50; border: 1px solid var(--border);
+    backdrop-filter: blur(10px); font-family: monospace;
+  }
+  #rtIcons {
+    position: absolute; top: 16px; left: 16px;
+    display: flex; flex-direction: column; gap: 8px; z-index: 2;
+  }
+  .rt-icon {
+    width: 90px; padding: 10px 6px; text-align: center;
+    color: #fff; cursor: pointer; border-radius: 10px;
+    text-shadow: 0 2px 4px rgba(0,0,0,.5); user-select: none;
+    transition: all .2s;
+  }
+  .rt-icon:hover {
+    background: rgba(255,255,255,.15);
+    transform: scale(1.05); backdrop-filter: blur(4px);
+  }
+  .rt-icon .glyph { font-size: 32px; display: block; margin-bottom: 4px; }
+  .rt-icon .label { font-size: 11px; font-weight: 600; word-break: break-word; }
+
+  #rtWindows { position: absolute; inset: 0 0 52px 0; pointer-events: none; z-index: 3; }
+  .rt-win {
+    position: absolute;
+    background: rgba(4, 20, 40, .85);
+    border: 1px solid var(--border); border-radius: 12px;
+    color: var(--fg); display: flex; flex-direction: column;
+    min-width: 240px; min-height: 140px;
+    box-shadow: 0 20px 60px rgba(0,0,0,.6);
+    pointer-events: auto; backdrop-filter: blur(30px);
+    overflow: hidden;
+  }
+  .rt-win .titlebar {
+    height: 32px; background: rgba(255,255,255,.05);
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 12px; font-size: 12px; cursor: move;
+    border-bottom: 1px solid var(--border); flex-shrink: 0;
+  }
+  .rt-win .titlebar .ctrls { display: flex; gap: 8px; }
+  .rt-win .titlebar button {
+    width: 22px; height: 22px;
+    background: rgba(255,255,255,.08); color: var(--fg-dim);
+    border: none; border-radius: 4px; cursor: pointer;
+    transition: all .15s;
+  }
+  .rt-win .titlebar button:hover {
+    background: rgba(255,100,100,.3); color: #fff;
+  }
+  .rt-win .content {
+    flex: 1; overflow: auto; padding: 12px;
+    font-size: 13px; font-family: 'Inter', monospace;
+  }
+
+  #rtTaskbar {
+    position: absolute; bottom: 0; left: 0; right: 0; height: 52px;
+    background: rgba(2, 8, 20, .7);
+    backdrop-filter: blur(30px);
+    border-top: 1px solid var(--border);
+    display: flex; align-items: center;
+    padding: 0 12px; gap: 8px; z-index: 5;
+  }
+  #rtTaskbar .start {
+    padding: 8px 16px;
+    background: linear-gradient(135deg, #4af, #1e6cff);
+    color: #fff; border-radius: 8px; cursor: pointer;
+    font-size: 13px; font-weight: 600;
+    box-shadow: 0 0 15px rgba(74,170,255,.4);
+    transition: all .3s;
+    display: flex; align-items: center; gap: 6px;
+  }
+  #rtTaskbar .start:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 0 25px rgba(74,170,255,.7);
+  }
+  #rtTaskbar .task-item {
+    padding: 6px 12px;
+    background: rgba(255,255,255,.05);
+    color: var(--fg-dim); border-radius: 6px; cursor: pointer;
+    font-size: 11px; max-width: 180px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    border: 1px solid transparent; transition: all .15s;
+  }
+  #rtTaskbar .task-item:hover {
+    background: rgba(255,255,255,.1);
+    color: var(--fg); border-color: var(--border);
+  }
+  #rtTaskbar .clock {
+    margin-left: auto; color: var(--fg-dim);
+    font-size: 12px; font-family: monospace;
+    padding: 4px 10px;
+    background: rgba(255,255,255,.04);
+    border-radius: 6px;
+  }
+
+  /* ============ EXPLORER ============ */
+  .ex-wrap { display: flex; flex-direction: column; height: 100%; }
+  .ex-toolbar {
+    display: flex; gap: 6px; padding: 6px 0;
+    border-bottom: 1px solid var(--border); margin-bottom: 8px;
+    flex-wrap: wrap; align-items: center;
+  }
+  .ex-toolbar button {
+    background: rgba(255,255,255,.05); color: var(--fg-dim);
+    border: 1px solid var(--border); padding: 4px 10px;
+    border-radius: 6px; cursor: pointer;
+    font-family: inherit; font-size: 11px;
+    transition: all .15s;
+  }
+  .ex-toolbar button:hover:not(:disabled) {
+    background: rgba(74,170,255,.15); color: var(--accent);
+    border-color: rgba(74,170,255,.4);
+  }
+  .ex-toolbar button:disabled { opacity: .3; cursor: not-allowed; }
+  .ex-crumbs { font-size: 11px; color: var(--fg-dim); margin-bottom: 6px; }
+  .ex-crumbs span { color: var(--accent); cursor: pointer; }
+  .ex-crumbs span:hover { text-decoration: underline; }
+  .ex-body { display: flex; flex: 1; gap: 10px; overflow: hidden; }
+  .ex-side {
+    width: 160px; border-right: 1px solid var(--border);
+    padding-right: 8px; overflow: auto; font-size: 11px;
+  }
+  .ex-side .drv {
+    padding: 6px 8px; cursor: pointer; border-radius: 6px;
+    margin-bottom: 4px; transition: all .15s;
+  }
+  .ex-side .drv:hover, .ex-side .drv.active {
+    background: rgba(74,170,255,.15); color: var(--accent);
+  }
+  .ex-side .drv small { display: block; color: var(--fg-dim); font-size: 10px; margin-top: 2px; }
+  .ex-main { flex: 1; overflow: auto; }
+  .ex-row {
+    display: flex; align-items: center;
+    padding: 6px 8px; cursor: pointer; border-radius: 4px;
+    font-size: 12px; transition: all .15s;
+  }
+  .ex-row:hover { background: rgba(255,255,255,.05); }
+  .ex-row.sel { background: rgba(74,170,255,.15); color: var(--accent); }
+  .ex-row .ico { width: 24px; text-align: center; }
+  .ex-row .name { flex: 1; }
+  .ex-row .size { width: 80px; text-align: right; color: var(--fg-dim); font-size: 10px; }
+  .ex-status {
+    border-top: 1px solid var(--border); padding-top: 6px;
+    font-size: 10px; color: var(--fg-dim); margin-top: 6px;
+    font-family: monospace;
+  }
+
+  /* ============ TERMINAL ============ */
+  .term {
+    display: flex; flex-direction: column; height: 100%;
+    background: rgba(0,0,0,.5); color: var(--accent);
+    font-size: 12px; padding: 8px;
+    font-family: 'JetBrains Mono', 'Courier New', monospace;
+    border-radius: 6px;
+  }
+  .term .out { flex: 1; overflow: auto; white-space: pre-wrap; }
+  .term .prompt { display: flex; gap: 6px; }
+  .term input {
+    flex: 1; background: transparent; border: none; outline: none;
+    color: var(--fg); font-family: inherit; font-size: 12px;
+  }
+
+  /* ============ EDITOR ============ */
+  .ed { display: flex; flex-direction: column; height: 100%; }
+  .ed textarea {
+    flex: 1; background: rgba(0,0,0,.4); color: var(--fg);
+    border: 1px solid var(--border); border-radius: 6px;
+    padding: 10px; font-family: 'JetBrains Mono', monospace;
+    font-size: 12px; resize: none; outline: none;
+  }
+  .ed textarea:focus { border-color: rgba(74,170,255,.5); }
+  .ed .edbar {
+    display: flex; justify-content: space-between;
+    font-size: 10px; color: var(--fg-dim); padding-top: 8px;
+  }
+  .ed .edbar button {
+    background: linear-gradient(135deg, #4af, #1e6cff); color: #fff;
+    border: none; padding: 4px 14px; border-radius: 6px;
+    cursor: pointer; font-family: inherit;
+    box-shadow: 0 0 15px rgba(74,170,255,.4);
+  }
+
+  /* ============ ERROR SCREEN ============ */
+  #errscreen {
+    position: absolute; inset: 0; display: none;
+    flex-direction: column; align-items: center; justify-content: center;
+    gap: 20px; z-index: 200;
+    background: rgba(2, 8, 20, .95);
+    backdrop-filter: blur(20px);
+  }
+  #errscreen .code {
+    color: #ff5566; font-size: 22px; letter-spacing: 3px;
+    font-weight: 700; text-shadow: 0 0 20px rgba(255,85,102,.5);
+  }
+  #errscreen .hint {
+    color: var(--fg-dim); font-size: 12px;
+    text-align: center; max-width: 500px;
+  }
+  #errscreen button {
+    background: rgba(74,170,255,.15); color: var(--accent);
+    border: 1px solid rgba(74,170,255,.4);
+    padding: 8px 20px; border-radius: 8px;
+    cursor: pointer; font-family: inherit;
+  }
+
+  /* ============ PASSWORD ============ */
+  #pwdbox {
+    position: absolute; inset: 0; display: none;
+    align-items: center; justify-content: center;
+    z-index: 150; background: rgba(0,0,0,.7);
+    backdrop-filter: blur(10px);
+  }
+  #pwdbox .box {
+    background: rgba(4, 20, 40, .9);
+    border: 1px solid var(--border); border-radius: 14px;
+    padding: 28px 32px; backdrop-filter: blur(30px);
+    box-shadow: 0 30px 80px rgba(0,0,0,.6);
+  }
+  #pwdbox input {
+    background: rgba(0,0,0,.4); color: var(--fg);
+    border: 1px solid var(--border); border-radius: 6px;
+    padding: 8px 12px; font-family: inherit;
+    margin: 12px 0; width: 260px; outline: none;
+  }
+  #pwdbox input:focus { border-color: var(--accent); }
+  #pwdbox button {
+    background: rgba(74,170,255,.15); color: var(--accent);
+    border: 1px solid rgba(74,170,255,.4);
+    padding: 6px 16px; border-radius: 6px;
+    cursor: pointer; font-family: inherit; margin-left: 8px;
+  }
+
+  /* ============ MATRIX ============ */
+  #matrix { position: absolute; inset: 0; display: none; z-index: 300; }
+  #matrix canvas { width: 100%; height: 100%; display: block; }
+</style>
+</head>
+<body>
+<div id="screen">
+
+  <div class="ocean-bg" id="oceanBg"></div>
+  <div class="bubbles-bg" id="bubblesBg"></div>
+
+  <!-- BOOT -->
+  <div id="boot">
+    <div class="logo-wrap">
+      <div class="logo-mark">🌊</div>
+      <div class="logo" id="bootLogo">Bootforge</div>
+      <div class="sub" id="bootSub">Control Platform · v4</div>
+    </div>
+    <div class="bar"><div id="bootBar"></div></div>
+    <div class="hint" id="bootHint">Initializing...</div>
+    <div class="count" id="bootCountdown"></div>
+    <div class="keys">
+      Press <b>DEL</b> for BIOS &nbsp;|&nbsp; <b>F12</b> Boot Menu &nbsp;|&nbsp; <b>F8</b> Safe Boot
+    </div>
+  </div>
+
+  <!-- BOOT MENU -->
+  <div id="bootmenu">
+    <h3>Boot Menu</h3>
+    <div id="bootmenuList"></div>
+    <div style="color:var(--fg-dim);font-size:11px;margin-top:12px">↑↓ select · Enter boot · Esc cancel</div>
+  </div>
+
+  <!-- BIOS -->
+  <div id="bios">
+    <div class="topbar">
+      <div class="brand"><span class="dot"></span> Bootforge BIOS <span style="color:var(--accent-3);font-size:11px;margin-left:8px">v4</span></div>
+      <div class="ver">CONTROL PLATFORM</div>
+    </div>
+    <div class="tabs" id="biosTabs"></div>
+    <div class="body" id="biosBody"></div>
+    <div class="footer">
+      <span>← → Tabs &nbsp;·&nbsp; ↑ ↓ Rows &nbsp;·&nbsp; Enter Change &nbsp;·&nbsp; Esc Exit &nbsp;·&nbsp; F10 Save &amp; Exit</span>
+      <span id="biosStatus"></span>
+    </div>
+  </div>
+
+  <!-- CODE EDITOR -->
+  <div id="codeEditor">
+    <div class="ce-head">
+      <span class="title" id="ceTitle">file.js</span>
+      <div class="actions">
+        <button id="cePreview" class="primary">▶ Live Preview</button>
+        <button id="ceSave" class="primary">💾 Save</button>
+        <button id="ceClose" class="danger">✕ Close</button>
+      </div>
+    </div>
+    <div class="ce-body">
+      <textarea id="ceTextarea"></textarea>
+    </div>
+    <div class="ce-status">
+      <span id="ceMode">JavaScript</span>
+      <span id="ceStatus">Ready</span>
+    </div>
+  </div>
+
+  <!-- LIVE PREVIEW -->
+  <div id="livePreview">
+    <div class="lp-head">
+      <span class="info" id="lpInfo">Live Preview — running in isolation</span>
+      <button id="lpClose">✕ Close Preview</button>
+    </div>
+    <iframe id="lpFrame" sandbox="allow-scripts allow-same-origin allow-modals allow-popups allow-downloads allow-forms"></iframe>
+  </div>
+
+  <!-- INSTALLER -->
+  <div id="installer">
+    <div class="title">Installing your system...</div>
+    <div class="sub" id="instSub">Preparing...</div>
+    <div class="bar"><div id="instBar"></div></div>
+    <div class="pct" id="instPct">0%</div>
+    <div class="log" id="instLog"></div>
+  </div>
+
+  <!-- RUNTIME -->
+  <div id="runtime">
+    <div id="rtWallpaper"></div>
+    <div id="hwBadge"></div>
+    <div id="rtIcons"></div>
+    <div id="rtWindows"></div>
+    <div id="rtTaskbar">
+      <div class="start" id="rtStart">🌊 Start</div>
+      <div id="rtTasks" style="display:flex;gap:6px;"></div>
+      <div class="clock" id="rtClock"></div>
+    </div>
+  </div>
+
+  <!-- ERROR -->
+  <div id="errscreen">
+    <div class="code" id="errCode"></div>
+    <div class="hint" id="errHint"></div>
+    <button id="errBtn">Enter BIOS</button>
+  </div>
+
+  <!-- PWD -->
+  <div id="pwdbox">
+    <div class="box">
+      <div style="color:var(--gold);font-size:15px;margin-bottom:8px" id="pwdTitle">Password Required</div>
+      <input type="password" id="pwdInput" autocomplete="off">
+      <div><button id="pwdOk">OK</button><button id="pwdCancel">Cancel</button></div>
+    </div>
+  </div>
+
+  <!-- MSGBOX -->
+  <div id="msgbox">
+    <div class="box">
+      <div class="title" id="msgTitle">Message</div>
+      <div class="text" id="msgText"></div>
+      <div class="btns" id="msgBtns"></div>
+    </div>
+  </div>
+
+  <div id="matrix"><canvas id="matrixCanvas"></canvas></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/javascript/javascript.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/xml/xml.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/css/css.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/htmlmixed/htmlmixed.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/json/json.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/closebrackets.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/matchbrackets.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/selection/active-line.min.js"></script>
+
+<script>
+/* =========================================================
+   STORAGE
+   ========================================================= */
+const DISK_KEY = 'vdisk';
+const CFG_KEY = 'bioscfg';
+const BIOSFS_KEY = 'biosfs';
+const BACKUP_PREFIX = 'backup:';
+
+const DEFAULT_CONFIG = {
+  bootOrder: [], bootTimeout: 3, fastBoot: false, quietBoot: true,
+  language: 'English', date: null, supervisorPassword: null, showPostMessages: true
+};
+
+const DEFAULT_HARDWARE = {
+  preset: 'standard',
+  cpu: { model: 'Bootforge Core X1', cores: 2, speedMHz: 1800, arch: 'x64' },
+  memory: { sizeMB: 1024, type: 'DDR4' },
+  storage: { type: 'SSD', sizeMB: 2048, interface: 'NVMe' },
+  gpu: { model: 'Integrated', vramMB: 256 },
+  display: { width: 1280, height: 720, refreshHz: 60, colorDepth: 24 },
+  network: { enabled: true, mac: '00:11:22:33:44:55', ip: '192.168.1.100' },
+  audio: { enabled: true, chip: 'Bootforge Audio HD' },
+  usb: { ports: 4, version: '3.0' }
+};
+
+const HW_PRESETS = {
+  legacy: { cpu: { cores: 1, speedMHz: 800, model: 'LegacyCore', arch: 'x86' }, memory: { sizeMB: 256, type: 'DDR2' }, storage: { sizeMB: 512, type: 'HDD', interface: 'SATA' }, gpu: { model: 'VGA', vramMB: 16 }, display: { width: 800, height: 600, refreshHz: 60, colorDepth: 16 } },
+  standard: { cpu: { cores: 2, speedMHz: 1800, model: 'Bootforge Core X1', arch: 'x64' }, memory: { sizeMB: 1024, type: 'DDR4' }, storage: { sizeMB: 2048, type: 'SSD', interface: 'NVMe' }, gpu: { model: 'Integrated', vramMB: 256 }, display: { width: 1280, height: 720, refreshHz: 60, colorDepth: 24 } },
+  workstation: { cpu: { cores: 8, speedMHz: 3600, model: 'Bootforge Pro', arch: 'x64' }, memory: { sizeMB: 8192, type: 'DDR5' }, storage: { sizeMB: 8192, type: 'NVMe', interface: 'PCIe5' }, gpu: { model: 'Bootforge RTX', vramMB: 4096 }, display: { width: 1920, height: 1080, refreshHz: 144, colorDepth: 32 } }
+};
+
+/* =========================================================
+   FULL KERNEL TEMPLATE — This is the real power
+   ========================================================= */
+const DEFAULT_KERNEL_TEMPLATE = `/* ============================================================
+   BOOTFORGE KERNEL v4 — Full API
+   ============================================================
+   Boot, system, vfs, hardware are provided as arguments.
+   The kernel runs inside the runtime context and has access to:
+
+   kernel.injectCSS(css)        - inject arbitrary CSS
+   kernel.notify(title, body)   - show a notification toast
+   kernel.openWindow({...})     - open a window
+   kernel.sound({freq, dur})    - play a tone
+   kernel.clipboard.copy(text)  - copy to clipboard
+   kernel.clipboard.paste()     - read clipboard
+   kernel.theme()               - get current theme object
+   kernel.setTheme(theme)       - apply a theme
+   kernel.settings()            - get settings
+   kernel.on(event, fn)         - listen to events
+   kernel.emit(event, data)     - emit events
+   kernel.registerApp(app)      - register a new app
+   kernel.log(msg)              - log to /var/log/kernel.log
+   ============================================================ */
+
+(function () {
+  if (!boot || boot.magic !== "BOOTFORGE-BOOT-2") throw new Error("Invalid boot sector.");
+  if (!system || !system.systemName) throw new Error("Invalid system file.");
+
+  // ============================================================
+  // KERNEL INIT
+  // ============================================================
+  var events = {};
+  var windowSeq = 0;
+  var openWindows = {};
+
+  var kernel = window.__KERNEL__ = {
+    // ---------- CSS INJECTION ----------
+    injectCSS: function (css) {
+      var style = document.createElement('style');
+      style.setAttribute('data-kernel', 'injected');
+      style.textContent = css;
+      document.head.appendChild(style);
+      return style;
+    },
+
+    // ---------- NOTIFICATIONS ----------
+    notify: function (title, body, duration) {
+      var n = document.createElement('div');
+      n.style.cssText = 'position:absolute;top:16px;right:16px;background:rgba(4,20,40,.95);border:1px solid rgba(74,170,255,.4);color:#e6f2ff;padding:12px 18px;border-radius:10px;z-index:9999;font-size:13px;box-shadow:0 10px 30px rgba(0,0,0,.6);backdrop-filter:blur(20px);min-width:240px;max-width:400px;animation:slideIn .25s ease;';
+      n.innerHTML = '<div style="font-weight:700;color:#4af;margin-bottom:4px">' + (title || 'Notice') + '</div>' +
+                    '<div style="font-size:12px;line-height:1.4">' + (body || '') + '</div>';
+      document.body.appendChild(n);
+      setTimeout(function () { n.style.opacity = '0'; n.style.transition = 'opacity .3s'; }, (duration || 3000) - 300);
+      setTimeout(function () { n.remove(); }, (duration || 3000));
+    },
+
+    // ---------- WINDOWS ----------
+    openWindow: function (opts) {
+      var id = 'kw' + (++windowSeq);
+      var el = document.createElement('div');
+      el.className = 'rt-win';
+      el.id = id;
+      el.style.left = (opts.x || 100) + 'px';
+      el.style.top = (opts.y || 100) + 'px';
+      el.style.width = (opts.width || 500) + 'px';
+      el.style.height = (opts.height || 400) + 'px';
+      el.innerHTML = '<div class="titlebar"><span class="t">' + (opts.title || 'Window') + '</span>' +
+                     '<span class="ctrls"><button data-a="min">_</button><button data-a="close">×</button></span></div>' +
+                     '<div class="content"></div>';
+      var content = el.querySelector('.content');
+      if (opts.html) content.innerHTML = opts.html;
+      if (opts.style) el.style.cssText += opts.style;
+
+      var tb = el.querySelector('.titlebar');
+      var dragging = false, ox = 0, oy = 0;
+      tb.onmousedown = function (e) {
+        dragging = true;
+        ox = e.clientX - el.offsetLeft;
+        oy = e.clientY - el.offsetTop;
+        el.style.zIndex = 1000 + windowSeq;
+      };
+      document.addEventListener('mousemove', function (e) {
+        if (!dragging) return;
+        el.style.left = Math.max(0, e.clientX - ox) + 'px';
+        el.style.top = Math.max(0, e.clientY - oy) + 'px';
+      });
+      document.addEventListener('mouseup', function () { dragging = false; });
+      el.querySelector('[data-a=close]').onclick = function () {
+        el.remove(); delete openWindows[id];
+      };
+      el.querySelector('[data-a=min]').onclick = function () {
+        el.style.display = 'none';
+      };
+      document.getElementById('rtWindows').appendChild(el);
+      openWindows[id] = el;
+
+      if (opts.script) {
+        try { new Function(opts.script)(); } catch (e) { console.error(e); }
+      }
+      return el;
+    },
+
+    // ---------- SOUND ----------
+    sound: function (opts) {
+      try {
+        var ctx = new (window.AudioContext || window.webkitAudioContext)();
+        var osc = ctx.createOscillator();
+        var gain = ctx.createGain();
+        osc.frequency.value = opts.freq || 440;
+        osc.type = opts.type || 'sine';
+        gain.gain.value = opts.volume || 0.1;
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + (opts.dur || 0.2));
+      } catch (e) { console.error('Sound failed:', e); }
+    },
+
+    // ---------- CLIPBOARD ----------
+    clipboard: {
+      copy: function (text) {
+        navigator.clipboard.writeText(text).catch(function () {
+          var ta = document.createElement('textarea');
+          ta.value = text; document.body.appendChild(ta);
+          ta.select(); document.execCommand('copy'); ta.remove();
+        });
+      },
+      paste: function () {
+        return navigator.clipboard.readText();
+      }
+    },
+
+    // ---------- THEME ----------
+    theme: function () {
+      try { return JSON.parse(vfs.read('/etc/theme.json') || '{}'); }
+      catch (e) { return {}; }
+    },
+    setTheme: function (theme) {
+      try {
+        vfs.write('/etc/theme.json', JSON.stringify(theme, null, 2));
+        if (theme.wallpaper) document.getElementById('rtWallpaper').style.background = theme.wallpaper;
+        if (theme.accent) document.documentElement.style.setProperty('--accent', theme.accent);
+        kernel.emit('theme-changed', theme);
+      } catch (e) { console.error(e); }
+    },
+
+    // ---------- SETTINGS ----------
+    settings: function () {
+      try { return JSON.parse(vfs.read('/etc/settings.json') || '{}'); }
+      catch (e) { return {}; }
+    },
+
+    // ---------- EVENTS ----------
+    on: function (event, fn) {
+      if (!events[event]) events[event] = [];
+      events[event].push(fn);
+    },
+    emit: function (event, data) {
+      if (events[event]) events[event].forEach(function (fn) {
+        try { fn(data); } catch (e) { console.error(e); }
+      });
+    },
+
+    // ---------- REGISTER APP ----------
+    registerApp: function (app) {
+      if (!system.apps) system.apps = [];
+      system.apps.push(app);
+      kernel.emit('app-registered', app);
+    },
+
+    // ---------- LOG ----------
+    log: function (msg) {
+      try {
+        var log = vfs.read('/var/log/kernel.log') || '';
+        var ts = new Date().toISOString();
+        log += '[' + ts + '] ' + msg + '\\n';
+        if (!vfs.exists('/var')) vfs.mkdir('/var');
+        if (!vfs.exists('/var/log')) vfs.mkdir('/var/log');
+        vfs.write('/var/log/kernel.log', log);
+      } catch (e) { console.error(e); }
+    }
+  };
+
+  // ============================================================
+  // LOAD THEME FROM /etc/theme.json
+  // ============================================================
+  try {
+    var theme = JSON.parse(vfs.read('/etc/theme.json') || '{}');
+    if (theme.wallpaper) document.getElementById('rtWallpaper').style.background = theme.wallpaper;
+    if (theme.accent) document.documentElement.style.setProperty('--accent', theme.accent);
+    if (theme.css) kernel.injectCSS(theme.css);
+  } catch (e) { /* ignore */ }
+
+  // ============================================================
+  // BUILD DESKTOP
+  // ============================================================
+  if (window.__BUILD_DESKTOP__) window.__BUILD_DESKTOP__(system, vfs, hardware);
+
+  // ============================================================
+  // EMIT BOOT EVENT
+  // ============================================================
+  setTimeout(function () {
+    kernel.emit('boot', { boot: boot, system: system, hardware: hardware });
+    kernel.log('System booted: ' + system.systemName + ' v' + system.version);
+  }, 100);
+
+})();`;
+
+const DEFAULT_BIOS_FILES = {
+  '/bios/version.txt': 'BOOTFORGE BIOS v4.0\nControl Platform\n',
+  '/bios/config.json': '{\n  "note": "Mirrors BIOS settings.",\n  "bootTimeout": 3,\n  "fastBoot": false,\n  "quietBoot": true\n}\n',
+  '/bios/boot-logo.txt': 'BOOTFORGE\nControl Platform\n',
+  '/bios/boot-splash.json': '{\n  "enabled": true,\n  "title": "Bootforge OS",\n  "subtitle": "Initializing...",\n  "color": "#4af",\n  "duration": 1500\n}\n',
+  '/bios/post-messages.txt': 'Detecting CPU...\nInitializing memory...\nScanning storage devices...\nLocating boot partition...\n',
+  '/bios/hardware.json': JSON.stringify(DEFAULT_HARDWARE, null, 2) + '\n',
+  '/bios/kernel-template.js': DEFAULT_KERNEL_TEMPLATE,
+  '/bios/theme.css': ':root { --accent: #4af; --bg: #000308; }\n',
+  '/bios/keys.txt': 'DEL = BIOS\nF12 = Boot Menu\nF8  = Safe Boot\nF10 = Save & Exit\n',
+  '/bios/safe-mode.json': '{\n  "confirmDangerous": true,\n  "showHidden": false\n}\n'
+};
+
+function loadConfig() {
+  try { const r = localStorage.getItem(CFG_KEY); if (r) return Object.assign({}, DEFAULT_CONFIG, JSON.parse(r)); } catch(e) {}
+  return Object.assign({}, DEFAULT_CONFIG, { date: new Date().toISOString() });
+}
+function saveConfig(c) { localStorage.setItem(CFG_KEY, JSON.stringify(c)); }
+function loadDisk() {
+  try { const r = localStorage.getItem(DISK_KEY); if (r) return JSON.parse(r); } catch(e) {}
+  return { partitions: [], nextId: 1 };
+}
+function saveDisk(d) { localStorage.setItem(DISK_KEY, JSON.stringify(d)); }
+function loadBiosFS() {
+  try { const r = localStorage.getItem(BIOSFS_KEY); if (r) {
+    var parsed = JSON.parse(r);
+    if (!parsed['/bios/kernel-template.js'] || parsed['/bios/kernel-template.js'].length < 500) {
+      parsed['/bios/kernel-template.js'] = DEFAULT_KERNEL_TEMPLATE;
+      localStorage.setItem(BIOSFS_KEY, JSON.stringify(parsed));
+    }
+    return parsed;
+  }} catch(e) {}
+  const fs = {}; for (const k in DEFAULT_BIOS_FILES) fs[k] = DEFAULT_BIOS_FILES[k];
+  localStorage.setItem(BIOSFS_KEY, JSON.stringify(fs));
+  return fs;
+}
+function saveBiosFS(fs) { localStorage.setItem(BIOSFS_KEY, JSON.stringify(fs)); }
+function loadHardware() {
+  const fs = loadBiosFS();
+  try { return Object.assign({}, DEFAULT_HARDWARE, JSON.parse(fs['/bios/hardware.json'] || '{}')); }
+  catch(e) { return Object.assign({}, DEFAULT_HARDWARE); }
+}
+function saveHardware(hw) {
+  const fs = loadBiosFS();
+  fs['/bios/hardware.json'] = JSON.stringify(hw, null, 2) + '\n';
+  saveBiosFS(fs);
+}
+function loadBackups(pid) {
+  try { return JSON.parse(localStorage.getItem(BACKUP_PREFIX + pid) || '[]'); } catch(e) { return []; }
+}
+function pushBackup(pid, snapshot) {
+  const list = loadBackups(pid);
+  list.unshift({ at: Date.now(), files: snapshot });
+  while (list.length > 5) list.pop();
+  localStorage.setItem(BACKUP_PREFIX + pid, JSON.stringify(list));
+}
+
+/* =========================================================
+   VFS
+   ========================================================= */
+function vfsNormalize(p) {
+  if (!p) return '/';
+  const parts = p.split('/').filter(Boolean);
+  const out = [];
+  for (const x of parts) { if (x === '.') continue; if (x === '..') out.pop(); else out.push(x); }
+  return '/' + out.join('/');
+}
+function vfsParent(p) { p = vfsNormalize(p); if (p === '/') return null; const i = p.lastIndexOf('/'); return i <= 0 ? '/' : p.slice(0, i); }
+function vfsBase(p) { p = vfsNormalize(p); if (p === '/') return '/'; return p.slice(p.lastIndexOf('/') + 1); }
+function vfsIsDir(n) { return n && n.type === 'dir'; }
+function vfsIsFile(n) { return n && n.type === 'file'; }
+function vfsStat(part, path) {
+  path = vfsNormalize(path);
+  const n = part.files[path];
+  if (!n) return null;
+  return { path, type: n.type, size: vfsIsFile(n) ? (n.content || '').length : 0, mtime: n.mtime || 0 };
+}
+function vfsList(part, path) {
+  path = vfsNormalize(path);
+  const n = part.files[path];
+  if (!vfsIsDir(n)) return null;
+  return (n.children || []).map(name => {
+    const cp = path === '/' ? '/' + name : path + '/' + name;
+    const c = part.files[cp];
+    return { name, path: cp, type: c ? c.type : 'file', size: c && c.type === 'file' ? (c.content || '').length : 0, mtime: c ? c.mtime : 0 };
+  }).sort((a, b) => (a.type === b.type ? a.name.localeCompare(b.name) : (a.type === 'dir' ? -1 : 1)));
+}
+function vfsUsedBytes(part) {
+  let t = 0; for (const k in part.files) { const n = part.files[k]; if (n.type === 'file') t += (n.content || '').length; }
+  return t;
+}
+function vfsTotalBytes(part) { return (part.sizeMB || 0) * 1024 * 1024; }
+function vfsDF(part) { const total = vfsTotalBytes(part), used = vfsUsedBytes(part); return { total, used, free: Math.max(0, total - used) }; }
+function vfsMkdir(part, path) {
+  path = vfsNormalize(path);
+  if (part.files[path]) throw new Error('Path exists.');
+  const par = vfsParent(path);
+  if (!par || !vfsIsDir(part.files[par])) throw new Error('Parent not a directory.');
+  part.files[par].children.push(vfsBase(path));
+  part.files[path] = { type: 'dir', children: [], mtime: Date.now() };
+}
+function vfsWrite(part, path, content) {
+  path = vfsNormalize(path);
+  const ex = part.files[path];
+  if (ex && ex.type === 'dir') throw new Error('Path is a directory.');
+  const par = vfsParent(path);
+  if (!par || !vfsIsDir(part.files[par])) throw new Error('Parent not a directory.');
+  const bytes = (content || '').length;
+  const df = vfsDF(part);
+  const old = ex && ex.type === 'file' ? (ex.content || '').length : 0;
+  if (bytes - old > df.free) throw new Error('Disk full.');
+  if (!ex) {
+    part.files[par].children.push(vfsBase(path));
+    part.files[path] = { type: 'file', content: content || '', mtime: Date.now() };
+  } else { ex.content = content || ''; ex.mtime = Date.now(); }
+}
+function vfsRead(part, path) { path = vfsNormalize(path); const n = part.files[path]; if (!vfsIsFile(n)) return null; return n.content || ''; }
+function vfsRm(part, path) {
+  path = vfsNormalize(path);
+  if (!part.files[path]) return;
+  const par = vfsParent(path);
+  if (par && vfsIsDir(part.files[par])) part.files[par].children = part.files[par].children.filter(x => x !== vfsBase(path));
+  const prefix = path === '/' ? '/' : path + '/';
+  for (const k of Object.keys(part.files)) if (k === path || k.startsWith(prefix)) delete part.files[k];
+}
+function vfsRename(part, from, to) {
+  from = vfsNormalize(from); to = vfsNormalize(to);
+  if (from === to) return;
+  if (part.files[to]) throw new Error('Target exists.');
+  const parTo = vfsParent(to);
+  if (!parTo || !vfsIsDir(part.files[parTo])) throw new Error('Target parent not a directory.');
+  if (!part.files[from]) throw new Error('Source not found.');
+  const prefix = from + '/';
+  const moved = {};
+  for (const k of Object.keys(part.files)) {
+    if (k === from || k.startsWith(prefix)) { const nk = to + k.slice(from.length); moved[nk] = part.files[k]; delete part.files[k]; }
+  }
+  Object.assign(part.files, moved);
+  const parFrom = vfsParent(from);
+  if (parFrom && vfsIsDir(part.files[parFrom])) part.files[parFrom].children = part.files[parFrom].children.filter(x => x !== vfsBase(from));
+  part.files[parTo].children.push(vfsBase(to));
+}
+function persist(part) {
+  const d = loadDisk();
+  const tp = d.partitions.find(p => p.id === part.id);
+  if (tp) { tp.files = part.files; saveDisk(d); }
+}
+
+/* =========================================================
+   HELPERS
+   ========================================================= */
+const $ = s => document.querySelector(s);
+const bootEl = $('#boot'), biosEl = $('#bios'), msgEl = $('#msgbox'),
+      instEl = $('#installer'), rtEl = $('#runtime'), errEl = $('#errscreen'),
+      bmEl = $('#bootmenu'), pwdEl = $('#pwdbox'),
+      ceEl = $('#codeEditor'), lpEl = $('#livePreview');
+
+function show(el) { el.style.display = 'flex'; }
+function hide(el) { el.style.display = 'none'; }
+
+function msg(title, text, buttons) {
+  $('#msgTitle').textContent = title;
+  $('#msgText').textContent = text;
+  const b = $('#msgBtns'); b.innerHTML = '';
+  (buttons || [{ label: 'OK', action: () => hide(msgEl) }]).forEach(btn => {
+    const el = document.createElement('button');
+    el.textContent = btn.label;
+    el.onclick = () => { hide(msgEl); btn.action && btn.action(); };
+    b.appendChild(el);
+  });
+  show(msgEl);
+}
+function askPassword(title, onOk) {
+  $('#pwdTitle').textContent = title;
+  $('#pwdInput').value = '';
+  show(pwdEl);
+  setTimeout(() => $('#pwdInput').focus(), 50);
+  const done = ok => { hide(pwdEl); if (ok) onOk($('#pwdInput').value); };
+  $('#pwdOk').onclick = () => done(true);
+  $('#pwdCancel').onclick = () => done(false);
+  $('#pwdInput').onkeydown = e => { if (e.key === 'Enter') done(true); if (e.key === 'Escape') done(false); };
+}
+function fmtSize(b) { if (b < 1024) return b + ' B'; if (b < 1048576) return (b / 1024).toFixed(1) + ' KB'; return (b / 1048576).toFixed(2) + ' MB'; }
+function notify(text) {
+  const n = document.createElement('div');
+  n.style.cssText = 'position:absolute;bottom:70px;right:20px;background:rgba(4,20,40,.85);border:1px solid rgba(74,170,255,.4);color:#e6f2ff;padding:10px 16px;font-size:12px;border-radius:8px;z-index:9999;box-shadow:0 10px 30px rgba(0,0,0,.5);backdrop-filter:blur(20px);';
+  n.textContent = text;
+  document.body.appendChild(n);
+  setTimeout(() => n.remove(), 2200);
+}
+
+/* =========================================================
+   BUBBLES
+   ========================================================= */
+(function initBubbles() {
+  const c = document.getElementById('bubblesBg');
+  for (let i = 0; i < 15; i++) {
+    const b = document.createElement('div');
+    b.className = 'bubble-bg';
+    const size = 4 + Math.random() * 10;
+    b.style.width = size + 'px'; b.style.height = size + 'px';
+    b.style.left = Math.random() * 100 + '%';
+    b.style.animationDuration = (10 + Math.random() * 10) + 's';
+    b.style.animationDelay = (Math.random() * 10) + 's';
+    b.style.setProperty('--drift', (Math.random() * 60 - 30) + 'px');
+    c.appendChild(b);
+  }
+})();
+
+/* =========================================================
+   CODE EDITOR
+   ========================================================= */
+let codeMirrorInstance = null;
+let currentEditTarget = null; // { path, scope, pid? }
+
+function openCodeEditor(target) {
+  currentEditTarget = target;
+  hide(biosEl);
+  show(ceEl);
+  $('#ceTitle').textContent = target.path;
+  const content = target.content || '';
+  const mode = target.path.endsWith('.json') ? 'application/json' :
+               target.path.endsWith('.js') ? 'javascript' :
+               target.path.endsWith('.html') ? 'htmlmixed' : 'javascript';
+
+  $('#ceTextarea').value = content;
+
+  if (codeMirrorInstance) codeMirrorInstance.toTextArea();
+  codeMirrorInstance = CodeMirror.fromTextArea($('#ceTextarea'), {
+    mode: mode,
+    theme: 'material-darker',
+    lineNumbers: true,
+    autoCloseBrackets: true,
+    matchBrackets: true,
+    styleActiveLine: true,
+    indentUnit: 2,
+    tabSize: 2
+  });
+  codeMirrorInstance.setValue(content);
+  $('#ceMode').textContent = mode.toUpperCase();
+
+  // Live preview button only for kernel.js
+  const previewBtn = $('#cePreview');
+  previewBtn.style.display = target.path === '/kernel.js' || target.path === '/system.json' ? 'inline-block' : 'none';
+}
+
+function closeCodeEditor() {
+  hide(ceEl);
+  currentEditTarget = null;
+  if (codeMirrorInstance) { codeMirrorInstance.toTextArea(); codeMirrorInstance = null; }
+  show(biosEl);
+  renderBody();
+}
+
+$('#ceClose').onclick = closeCodeEditor;
+
+$('#ceSave').onclick = () => {
+  if (!currentEditTarget || !codeMirrorInstance) return;
+  const content = codeMirrorInstance.getValue();
+  const target = currentEditTarget;
+
+  if (target.path.endsWith('.json')) {
+    try { JSON.parse(content); }
+    catch (e) {
+      $('#ceStatus').textContent = '❌ Invalid JSON: ' + e.message;
+      $('#ceStatus').style.color = '#ff5566';
+      return;
+    }
+  }
+
+  try {
+    if (target.scope === 'bios') {
+      const fs = loadBiosFS();
+      fs[target.path] = content;
+      saveBiosFS(fs);
+    } else {
+      const d = loadDisk();
+      const part = d.partitions.find(p => p.id === target.pid);
+      if (!part) throw new Error('Partition not found.');
+      vfsWrite(part, target.path, content);
+      persist(part);
+    }
+    $('#ceStatus').textContent = '✅ Saved ' + content.length + ' bytes';
+    $('#ceStatus').style.color = '#5f5';
+    setTimeout(() => { $('#ceStatus').textContent = 'Ready'; $('#ceStatus').style.color = ''; }, 2000);
+  } catch (e) {
+    $('#ceStatus').textContent = '❌ ' + e.message;
+    $('#ceStatus').style.color = '#ff5566';
+  }
+};
+
+$('#cePreview').onclick = () => {
+  if (!codeMirrorInstance) return;
+  const content = codeMirrorInstance.getValue();
+  const target = currentEditTarget;
+
+  // Build a temporary "system" to preview
+  let sys = null;
+  let kernelJs = null;
+
+  if (target.path === '/kernel.js') {
+    kernelJs = content;
+    // Get system.json from same partition
+    const d = loadDisk();
+    const part = d.partitions.find(p => p.id === target.pid);
+    if (!part) { alert('Partition not found.'); return; }
+    try { sys = JSON.parse(vfsRead(part, '/system.json') || '{}'); }
+    catch (e) { alert('system.json invalid.'); return; }
+  } else if (target.path === '/system.json') {
+    try { sys = JSON.parse(content); } catch (e) { alert('Invalid JSON.'); return; }
+    const d = loadDisk();
+    const part = d.partitions.find(p => p.id === target.pid);
+    if (!part) { alert('Partition not found.'); return; }
+    kernelJs = vfsRead(part, '/kernel.js') || DEFAULT_KERNEL_TEMPLATE;
+  }
+
+  if (!sys || !kernelJs) return;
+
+  // Build a full HTML doc that runs the kernel in isolation
+  const previewHTML = buildPreviewHTML(sys, kernelJs);
+  const iframe = $('#lpFrame');
+  iframe.srcdoc = previewHTML;
+  $('#lpInfo').textContent = 'Live Preview — ' + sys.systemName + ' v' + sys.version + ' (isolated)';
+  show(lpEl);
+};
+
+$('#lpClose').onclick = () => hide(lpEl);
+
+function buildPreviewHTML(sys, kernelJs) {
+  // Build a mini-runtime inside the iframe
+  const runtimeCSS = `
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; background: #000308; color: #e6f2ff; font-family: 'Inter', sans-serif; overflow: hidden; }
+    #rtWallpaper { position: absolute; inset: 0; background: ${sys.desktop.wallpaper || 'linear-gradient(180deg,#7ec8e3,#0a2540)'}; }
+    #rtWallpaper::after { content: ''; position: absolute; inset: 0; background: radial-gradient(circle at 20% 20%, rgba(255,248,208,.15), transparent 50%); }
+    #rtIcons { position: absolute; top: 16px; left: 16px; display: flex; flex-direction: column; gap: 8px; z-index: 2; }
+    .rt-icon { width: 90px; padding: 10px 6px; text-align: center; color: #fff; cursor: pointer; border-radius: 10px; text-shadow: 0 2px 4px rgba(0,0,0,.5); user-select: none; transition: all .2s; }
+    .rt-icon:hover { background: rgba(255,255,255,.15); transform: scale(1.05); }
+    .rt-icon .glyph { font-size: 32px; display: block; margin-bottom: 4px; }
+    .rt-icon .label { font-size: 11px; font-weight: 600; word-break: break-word; }
+    #rtWindows { position: absolute; inset: 0 0 52px 0; pointer-events: none; z-index: 3; }
+    .rt-win { position: absolute; background: rgba(4, 20, 40, .85); border: 1px solid rgba(255,255,255,.12); border-radius: 12px; color: #e6f2ff; display: flex; flex-direction: column; min-width: 240px; min-height: 140px; box-shadow: 0 20px 60px rgba(0,0,0,.6); pointer-events: auto; backdrop-filter: blur(30px); overflow: hidden; }
+    .rt-win .titlebar { height: 32px; background: rgba(255,255,255,.05); display: flex; align-items: center; justify-content: space-between; padding: 0 12px; font-size: 12px; cursor: move; border-bottom: 1px solid rgba(255,255,255,.12); flex-shrink: 0; }
+    .rt-win .titlebar .ctrls { display: flex; gap: 8px; }
+    .rt-win .titlebar button { width: 22px; height: 22px; background: rgba(255,255,255,.08); color: #a8c0d8; border: none; border-radius: 4px; cursor: pointer; }
+    .rt-win .content { flex: 1; overflow: auto; padding: 12px; font-size: 13px; }
+    #rtTaskbar { position: absolute; bottom: 0; left: 0; right: 0; height: 52px; background: rgba(2, 8, 20, .7); backdrop-filter: blur(30px); border-top: 1px solid rgba(255,255,255,.12); display: flex; align-items: center; padding: 0 12px; gap: 8px; z-index: 5; }
+    #rtTaskbar .start { padding: 8px 16px; background: linear-gradient(135deg, #4af, #1e6cff); color: #fff; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 600; box-shadow: 0 0 15px rgba(74,170,255,.4); }
+    #rtTaskbar .clock { margin-left: auto; color: #a8c0d8; font-size: 12px; font-family: monospace; padding: 4px 10px; background: rgba(255,255,255,.04); border-radius: 6px; }
+  `;
+
+  return `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<style>${runtimeCSS}</style>
+</head>
+<body>
+<div id="rtWallpaper"></div>
+<div id="rtIcons"></div>
+<div id="rtWindows"></div>
+<div id="rtTaskbar">
+  <div class="start" id="rtStart">🌊 Start</div>
+  <div class="clock" id="rtClock"></div>
+</div>
+<script>
+window.__VFS_MOCK__ = {
+  read: function(p) { return ''; },
+  write: function(p, c) {},
+  list: function(p) { return []; },
+  exists: function(p) { return false; },
+  mkdir: function(p) {},
+  rm: function(p) {},
+  rename: function(a,b) {},
+  stat: function(p) { return null; },
+  df: function() { return { total: 0, used: 0, free: 0 }; }
+};
+window.__BUILD_DESKTOP__ = function(system, vfs, hw) {
+  var icons = document.getElementById('rtIcons');
+  (system.desktop && system.desktop.icons || []).forEach(function(ic) {
+    var d = document.createElement('div');
+    d.className = 'rt-icon';
+    d.innerHTML = '<span class="glyph">' + (ic.icon || '⬛') + '</span><span class="label">' + (ic.label || ic.id) + '</span>';
+    d.onclick = function() {
+      var app = (system.apps || []).find(function(a){ return a.id === ic.id; });
+      if (app) window.__openApp__(app);
+    };
+    icons.appendChild(d);
+  });
+};
+window.__openApp__ = function(app) {
+  var id = 'w' + Date.now();
+  var el = document.createElement('div');
+  el.className = 'rt-win';
+  el.style.left = '100px'; el.style.top = '100px';
+  el.style.width = (app.width || 500) + 'px'; el.style.height = (app.height || 400) + 'px';
+  el.innerHTML = '<div class="titlebar"><span>' + (app.title || app.id) + '</span><span class="ctrls"><button onclick="this.closest(\\'.rt-win\\').remove()">×</button></span></div><div class="content"></div>';
+  var content = el.querySelector('.content');
+  if (app.type === 'html') {
+    content.innerHTML = app.content || '';
+    if (app.script) { try { new Function(app.script)(); } catch(e) {} }
+  } else {
+    content.innerHTML = '<div style="padding:20px;color:#888">[' + app.type + '] ' + app.id + '</div>';
+  }
+  document.getElementById('rtWindows').appendChild(el);
+};
+function updateClock() {
+  var d = new Date();
+  document.getElementById('rtClock').textContent = d.toTimeString().slice(0,5);
+}
+updateClock(); setInterval(updateClock, 1000);
+try {
+  var vfs = window.__VFS_MOCK__;
+  var boot = { magic: 'BOOTFORGE-BOOT-2', systemName: '${sys.systemName.replace(/'/g, "\\'")}' };
+  ${kernelJs}
+} catch (e) {
+  document.body.innerHTML = '<div style="padding:40px;color:#ff5566;font-family:monospace">KERNEL ERROR<br><br>' + e.message + '</div>';
+}
+<\/script>
+</body>
+</html>`;
+}
+
+/* =========================================================
+   BOOT SEQUENCE
+   ========================================================= */
+let bootCancelled = false, bootTimer = null;
+
+function startBoot() {
+  hide(biosEl); hide(instEl); hide(msgEl); hide(rtEl); hide(errEl); hide(bmEl); hide(pwdEl);
+  hide(ceEl); hide(lpEl);
+  show(bootEl);
+  const cfg = loadConfig();
+  if (!cfg.date) { cfg.date = new Date().toISOString(); saveConfig(cfg); }
+  bootCancelled = false;
+
+  const fs = loadBiosFS();
+  const hw = loadHardware();
+  const logoText = (fs['/bios/boot-logo.txt'] || 'BOOTFORGE').trim().split('\n')[0];
+  const postMsgs = (fs['/bios/post-messages.txt'] || '').split('\n').filter(Boolean);
+
+  $('#bootLogo').textContent = cfg.quietBoot ? 'Bootforge' : logoText;
+  $('#bootSub').textContent = cfg.quietBoot ? 'Control Platform · v4' : (hw.cpu.model + ' · ' + hw.memory.sizeMB + ' MB');
+
+  const bar = $('#bootBar'), hint = $('#bootHint'), cd = $('#bootCountdown');
+  bar.style.width = '0%'; cd.textContent = '';
+
+  if (cfg.fastBoot) { hint.textContent = 'Fast boot enabled.'; setTimeout(afterBoot, 250); return; }
+
+  let p = 0, mi = 0;
+  hint.textContent = cfg.quietBoot ? '' : (postMsgs[0] || 'Initializing...');
+  bootTimer = setInterval(() => {
+    if (bootCancelled) { clearInterval(bootTimer); return; }
+    p += 4; bar.style.width = p + '%';
+    if (!cfg.quietBoot && postMsgs.length && p % 20 === 0 && mi < postMsgs.length) hint.textContent = postMsgs[mi++];
+    if (p >= 100) {
+      clearInterval(bootTimer);
+      let sec = cfg.bootTimeout;
+      if (sec <= 0) { afterBoot(); return; }
+      cd.textContent = 'Booting in ' + sec + 's...';
+      const c = setInterval(() => {
+        if (bootCancelled) { clearInterval(c); return; }
+        sec--; cd.textContent = sec > 0 ? 'Booting in ' + sec + 's...' : '';
+        if (sec <= 0) { clearInterval(c); afterBoot(); }
+      }, 1000);
+    }
+  }, 40);
+}
+function cancelBoot() { bootCancelled = true; if (bootTimer) clearInterval(bootTimer); }
+
+function getBootable() { return loadDisk().partitions.filter(p => p.files && p.files['/boot.json']); }
+function getBootTarget() {
+  const cfg = loadConfig(), d = loadDisk();
+  for (const id of cfg.bootOrder) { const p = d.partitions.find(x => x.id === id && x.files && x.files['/boot.json']); if (p) return p; }
+  return d.partitions.find(p => p.files && p.files['/boot.json']) || null;
+}
+function afterBoot() {
+  if (bootCancelled) return;
+  const t = getBootTarget(); if (!t) return openBIOS();
+  bootFrom(t);
+}
+function bootFrom(part) {
+  const b = part.files && part.files['/boot.json'];
+  if (!b) return bootError('BOOTMGR IS MISSING', 'boot.json not found.');
+  const k = part.files['/kernel.js'];
+  if (!k) return bootError('KERNEL IS MISSING', 'kernel.js not found.');
+  const s = part.files['/system.json'];
+  if (!s) return bootError('SYSTEM FILE MISSING', 'system.json not found.');
+  let bm, sys;
+  try { bm = JSON.parse(b.content); } catch(e) { return bootError('INVALID BOOT SECTOR', 'Parse error.'); }
+  try { sys = JSON.parse(s.content); } catch(e) { return bootError('INVALID SYSTEM FILE', 'Parse error.'); }
+  if (!bm.magic || (!bm.magic.startsWith('BOOTFORGE') && !bm.magic.startsWith('NOVA'))) return bootError('INVALID BOOT SECTOR', 'magic mismatch.');
+
+  const hw = loadHardware();
+  try {
+    // Make buildDesktop available globally
+    window.__BUILD_DESKTOP__ = buildDesktop;
+
+    const fn = new Function('boot', 'system', 'vfs', 'hardware', k.content);
+    const vfs = makeVfsApi(part);
+    fn(bm, sys, vfs, hw);
+    window.__PART__ = part; window.__SYS__ = sys; window.__BOOT__ = bm; window.__HW__ = hw; window.__VFS__ = vfs;
+    hide(bootEl); show(rtEl);
+    applyHardwareToRuntime(hw);
+    if (sys.boot && sys.boot.init) handleAction(sys.boot.init, null, sys, vfs);
+  } catch(e) { bootError('KERNEL PANIC', 'Kernel failed: ' + e.message); }
+}
+function bootError(code, hint) {
+  hide(bootEl);
+  $('#errCode').textContent = code;
+  $('#errHint').textContent = hint || '';
+  show(errEl);
+  $('#errBtn').onclick = () => { hide(errEl); openBIOS(); };
+}
+let bmSel = 0;
+function openBootMenu() {
+  cancelBoot(); hide(bootEl);
+  const list = $('#bootmenuList'); list.innerHTML = '';
+  const bs = getBootable();
+  if (!bs.length) { list.innerHTML = '<div style="color:#ff5566">No bootable partitions.</div>'; show(bmEl); return; }
+  bmSel = 0;
+  bs.forEach((p, i) => {
+    const d = document.createElement('div'); d.className = 'item' + (i === 0 ? ' sel' : '');
+    let s = {}; try { s = JSON.parse(p.files['/system.json'].content); } catch(e) {}
+    d.textContent = p.label + ' — ' + (s.systemName || '?') + ' v' + (s.version || '?');
+    d.onclick = () => { hide(bmEl); bootFrom(p); };
+    list.appendChild(d);
+  });
+  show(bmEl);
+}
+function applyHardwareToRuntime(hw) {
+  $('#hwBadge').textContent = hw.cpu.model + ' · ' + hw.memory.sizeMB + 'MB · ' + hw.display.width + 'x' + hw.display.height;
+}
+
+/* =========================================================
+   BIOS UI
+   ========================================================= */
+const BIOS_TABS = ['Main', 'Hardware', 'Advanced', 'Boot', 'Security', 'Disk Tool', 'Software Tool', 'Files Management', 'Exit'];
+let biosTab = 0, biosSel = 0, biosTableSel = 0;
+let biosState = { pendingJson: null, pendingFileName: null, cfg: null };
+
+function openBIOS() {
+  hide(bootEl); hide(instEl); hide(rtEl); hide(errEl); hide(bmEl); hide(pwdEl);
+  hide(ceEl); hide(lpEl);
+  biosState.cfg = loadConfig();
+  biosTab = 0; biosSel = 0; biosTableSel = 0;
+  show(biosEl);
+  renderBIOS();
+}
+function renderBIOS() { renderTabs(); renderBody(); }
+function renderTabs() {
+  const t = $('#biosTabs'); t.innerHTML = '';
+  BIOS_TABS.forEach((name, i) => {
+    const d = document.createElement('div');
+    d.className = 'tab' + (i === biosTab ? ' active' : '');
+    d.textContent = name;
+    d.onclick = () => { biosTab = i; biosSel = 0; biosTableSel = 0; renderBIOS(); };
+    t.appendChild(d);
+  });
+}
+function renderBody() {
+  const body = $('#biosBody'); body.innerHTML = '';
+  const n = BIOS_TABS[biosTab];
+  if (n === 'Main') renderMain(body);
+  else if (n === 'Hardware') renderHardware(body);
+  else if (n === 'Advanced') renderAdvanced(body);
+  else if (n === 'Boot') renderBootTab(body);
+  else if (n === 'Security') renderSecurity(body);
+  else if (n === 'Disk Tool') renderDiskTool(body);
+  else if (n === 'Software Tool') renderSoftwareTool(body);
+  else if (n === 'Files Management') renderFilesManagement(body);
+  else if (n === 'Exit') renderExit(body);
+}
+
+function renderMain(body) {
+  const d = loadDisk(), cfg = biosState.cfg, hw = loadHardware();
+  const bs = getBootable(); const t = getBootTarget();
+  const rows = [
+    ['BIOS Version', 'BOOTFORGE v4.0 · Control Platform'],
+    ['System Date', new Date(cfg.date).toLocaleString()],
+    ['Language', cfg.language],
+    ['CPU', hw.cpu.model + ' (' + hw.cpu.cores + ' cores @ ' + hw.cpu.speedMHz + ' MHz)'],
+    ['Memory', hw.memory.sizeMB + ' MB ' + hw.memory.type],
+    ['Storage', hw.storage.type + ' ' + hw.storage.sizeMB + ' MB (' + hw.storage.interface + ')'],
+    ['GPU', hw.gpu.model + ' ' + hw.gpu.vramMB + ' MB VRAM'],
+    ['Display', hw.display.width + 'x' + hw.display.height + ' @ ' + hw.display.refreshHz + 'Hz'],
+    ['Partitions', d.partitions.length],
+    ['Bootable Systems', bs.length],
+    ['Boot Device', t ? t.label : 'None']
+  ];
+  const div = document.createElement('div');
+  div.innerHTML = '<div class="section-title">System Information</div>';
+  rows.forEach(([k, v]) => {
+    const r = document.createElement('div'); r.className = 'row';
+    r.innerHTML = `<span class="label">${k}</span><span class="val">${v}</span>`;
+    div.appendChild(r);
+  });
+  body.appendChild(div);
+}
+
+function renderHardware(body) {
+  const hw = loadHardware();
+  const wrap = document.createElement('div');
+  wrap.innerHTML = '<div class="section-title">Hardware Configuration</div>';
+  const presetRow = document.createElement('div');
+  presetRow.className = 'row' + (biosSel === 0 ? ' sel' : '');
+  presetRow.innerHTML = `<span class="label">Preset</span><span class="val">${hw.preset}</span>`;
+  presetRow.onclick = () => {
+    biosSel = 0;
+    const presets = ['legacy', 'standard', 'workstation', 'custom'];
+    const idx = presets.indexOf(hw.preset);
+    const next = presets[(idx + 1) % presets.length];
+    if (next !== 'custom') {
+      const p = HW_PRESETS[next];
+      Object.assign(hw, JSON.parse(JSON.stringify(p)));
+      hw.preset = next; saveHardware(hw);
+      msg('Hardware', `Preset "${next}" applied.\nReboot for full effect.`);
+    } else { hw.preset = 'custom'; saveHardware(hw); }
+    renderBody();
+  };
+  wrap.appendChild(presetRow);
+  const addRows = (title, rows) => {
+    wrap.innerHTML += '<div class="section-title">' + title + '</div>';
+    rows.forEach(([lbl, path, type, options]) => {
+      const idx = wrap.querySelectorAll('.row').length;
+      const r = document.createElement('div');
+      r.className = 'row' + (biosSel === idx ? ' sel' : '');
+      r.innerHTML = `<span class="label">${lbl}</span><span class="val">${getHwVal(hw, path)}</span>`;
+      r.onclick = () => { biosSel = idx; editHwValue(hw, path, type, options); };
+      wrap.appendChild(r);
+    });
+  };
+  addRows('CPU', [['Model', 'cpu.model', 'text'], ['Cores', 'cpu.cores', 'number'], ['Speed (MHz)', 'cpu.speedMHz', 'number'], ['Arch', 'cpu.arch', 'select', ['x86', 'x64', 'arm64']]]);
+  addRows('Memory', [['Size (MB)', 'memory.sizeMB', 'number'], ['Type', 'memory.type', 'select', ['DDR2', 'DDR3', 'DDR4', 'DDR5']]]);
+  addRows('Storage', [['Type', 'storage.type', 'select', ['HDD', 'SSD', 'NVMe']], ['Size (MB)', 'storage.sizeMB', 'number'], ['Interface', 'storage.interface', 'select', ['SATA', 'NVMe', 'PCIe5']]]);
+  addRows('Display & GPU', [['GPU Model', 'gpu.model', 'text'], ['VRAM (MB)', 'gpu.vramMB', 'number'], ['Width', 'display.width', 'number'], ['Height', 'display.height', 'number'], ['Refresh (Hz)', 'display.refreshHz', 'number'], ['Color Depth', 'display.colorDepth', 'select', [16, 24, 32]]]);
+  addRows('Network & Audio', [['Network', 'network.enabled', 'bool'], ['IP Address', 'network.ip', 'text'], ['MAC', 'network.mac', 'text'], ['Audio', 'audio.enabled', 'bool'], ['Audio Chip', 'audio.chip', 'text']]);
+  wrap.innerHTML += '<div class="hint">↑↓ select · Enter edit · Changes apply on next boot.</div>';
+  body.appendChild(wrap);
+}
+function getHwVal(hw, path) {
+  const parts = path.split('.');
+  let v = hw; for (const p of parts) v = v && v[p];
+  if (typeof v === 'boolean') return v ? 'Enabled' : 'Disabled';
+  return String(v);
+}
+function editHwValue(hw, path, type, options) {
+  const parts = path.split('.');
+  const key = parts.pop();
+  let obj = hw; for (const p of parts) obj = obj[p];
+  if (type === 'bool') { obj[key] = !obj[key]; hw.preset = 'custom'; saveHardware(hw); renderBody(); return; }
+  if (type === 'select') {
+    const idx = options.indexOf(obj[key]);
+    obj[key] = options[(idx + 1) % options.length];
+    hw.preset = 'custom'; saveHardware(hw); renderBody(); return;
+  }
+  if (type === 'number') {
+    const v = prompt(key, obj[key]); if (v === null) return;
+    const n = parseInt(v, 10); if (isNaN(n)) return;
+    obj[key] = n; hw.preset = 'custom'; saveHardware(hw); renderBody(); return;
+  }
+  if (type === 'text') {
+    const v = prompt(key, obj[key]); if (v === null) return;
+    obj[key] = v; hw.preset = 'custom'; saveHardware(hw); renderBody(); return;
+  }
+}
+
+const ADV_ITEMS = ['fastBoot', 'quietBoot', 'showPostMessages', 'language', 'resetDateTime', 'resetNvram'];
+function renderAdvanced(body) {
+  const cfg = biosState.cfg;
+  const wrap = document.createElement('div');
+  wrap.innerHTML = '<div class="section-title">Advanced</div>';
+  const labels = { fastBoot: 'Fast Boot', quietBoot: 'Quiet Boot', showPostMessages: 'Show POST Messages', language: 'Language', resetDateTime: 'Reset Date/Time', resetNvram: 'Reset NVRAM' };
+  const vals = { fastBoot: cfg.fastBoot ? 'Enabled' : 'Disabled', quietBoot: cfg.quietBoot ? 'Enabled' : 'Disabled', showPostMessages: cfg.showPostMessages ? 'Enabled' : 'Disabled', language: cfg.language, resetDateTime: '[Enter]', resetNvram: '[Enter]' };
+  ADV_ITEMS.forEach((k, i) => {
+    const r = document.createElement('div');
+    r.className = 'row' + (i === biosSel ? ' sel' : '');
+    r.innerHTML = `<span class="label">${labels[k]}</span><span class="val">${vals[k]}</span>`;
+    r.onclick = () => { biosSel = i; applyAdvanced(k, cfg); };
+    wrap.appendChild(r);
+  });
+  body.appendChild(wrap);
+}
+function applyAdvanced(k, cfg) {
+  if (k === 'fastBoot' || k === 'quietBoot' || k === 'showPostMessages') { cfg[k] = !cfg[k]; saveConfig(cfg); renderBody(); }
+  else if (k === 'language') { const o = ['English', 'Arabic', 'Français', 'Deutsch']; cfg.language = o[(o.indexOf(cfg.language) + 1) % o.length]; saveConfig(cfg); renderBody(); }
+  else if (k === 'resetDateTime') { cfg.date = new Date().toISOString(); saveConfig(cfg); renderBody(); }
+  else if (k === 'resetNvram') {
+    msg('Reset NVRAM', 'Reset all BIOS settings?',
+      [{ label: 'Cancel' }, { label: 'Reset', action: () => {
+        saveConfig(Object.assign({}, DEFAULT_CONFIG, { date: new Date().toISOString() }));
+        saveHardware(Object.assign({}, DEFAULT_HARDWARE));
+        biosState.cfg = loadConfig(); renderBody();
+      }}]);
+  }
+}
+
+function renderBootTab(body) {
+  const cfg = biosState.cfg, d = loadDisk();
+  const bs = d.partitions.filter(p => p.files && p.files['/boot.json']);
+  const wrap = document.createElement('div');
+  wrap.innerHTML = '<div class="section-title">Boot Settings</div>';
+  const tr = document.createElement('div');
+  tr.className = 'row' + (biosSel === 0 ? ' sel' : '');
+  tr.innerHTML = `<span class="label">Boot Timeout (s)</span><span class="val">${cfg.bootTimeout}</span>`;
+  tr.onclick = () => { biosSel = 0; const v = prompt('Timeout (0-30):', cfg.bootTimeout); if (v === null) return; const n = parseInt(v, 10); if (isNaN(n) || n < 0 || n > 30) return; cfg.bootTimeout = n; saveConfig(cfg); renderBody(); };
+  wrap.appendChild(tr);
+  wrap.innerHTML += '<div class="section-title">Boot Device Priority</div>';
+  const ord = [];
+  cfg.bootOrder.forEach(id => { const p = d.partitions.find(x => x.id === id && x.files && x.files['/boot.json']); if (p) ord.push(p); });
+  bs.forEach(p => { if (!ord.find(x => x.id === p.id)) ord.push(p); });
+  if (!ord.length) wrap.innerHTML += '<div style="color:var(--gold);margin-top:8px">No bootable systems.</div>';
+  else {
+    const t = document.createElement('table');
+    t.innerHTML = '<tr><th>#</th><th>Partition</th><th>System</th><th>Actions</th></tr>';
+    ord.forEach((p, i) => {
+      const row = document.createElement('tr');
+      if (i === biosTableSel) row.className = 'sel';
+      let s = {}; try { s = JSON.parse(p.files['/system.json'].content); } catch(e) {}
+      row.innerHTML = `<td>${i + 1}</td><td>${p.label}</td><td>${s.systemName || '?'} v${s.version || '?'}</td><td><button data-up ${i === 0 ? 'disabled' : ''}>Up</button> <button data-down ${i === ord.length - 1 ? 'disabled' : ''}>Down</button> <button data-def>Default</button></td>`;
+      row.onclick = e => {
+        biosTableSel = i;
+        if (e.target.tagName === 'BUTTON') {
+          if (e.target.hasAttribute('data-up')) moveBoot(i, -1, ord);
+          else if (e.target.hasAttribute('data-down')) moveBoot(i, +1, ord);
+          else if (e.target.hasAttribute('data-def')) setDefBoot(p);
+          return;
+        }
+        renderBody();
+      };
+      t.appendChild(row);
+    });
+    wrap.appendChild(t);
+  }
+  body.appendChild(wrap);
+}
+function moveBoot(i, dir, ord) {
+  const cfg = biosState.cfg, ids = ord.map(p => p.id);
+  const t = ids[i]; ids[i] = ids[i + dir]; ids[i + dir] = t;
+  const all = loadDisk().partitions.map(p => p.id);
+  cfg.bootOrder = ids.concat(all.filter(id => !ids.includes(id)));
+  saveConfig(cfg); biosTableSel = i + dir; renderBody();
+}
+function setDefBoot(p) {
+  const cfg = biosState.cfg;
+  const all = loadDisk().partitions.map(x => x.id);
+  cfg.bootOrder = [p.id].concat(all.filter(id => id !== p.id));
+  saveConfig(cfg); renderBody();
+}
+
+function renderSecurity(body) {
+  const cfg = biosState.cfg;
+  const wrap = document.createElement('div');
+  wrap.innerHTML = '<div class="section-title">Security</div>';
+  const items = [{ l: 'Supervisor Password', v: cfg.supervisorPassword ? 'Installed' : 'Not Installed', a: null }, { l: 'Change Supervisor Password', v: '[Enter]', a: changePasswordFlow }];
+  items.forEach((it, i) => {
+    const r = document.createElement('div');
+    r.className = 'row' + (i === biosSel ? ' sel' : '');
+    r.innerHTML = `<span class="label">${it.l}</span><span class="val">${it.v}</span>`;
+    r.onclick = () => { biosSel = i; if (it.a) it.a(); renderBody(); };
+    wrap.appendChild(r);
+  });
+  body.appendChild(wrap);
+}
+function changePasswordFlow() {
+  const cfg = biosState.cfg;
+  if (cfg.supervisorPassword) {
+    askPassword('Current password:', cur => {
+      if (cur !== cfg.supervisorPassword) { msg('Security', 'Incorrect.'); return; }
+      askPassword('New password (empty to remove):', nw => {
+        cfg.supervisorPassword = nw || null; saveConfig(cfg);
+        msg('Security', nw ? 'Updated.' : 'Removed.'); renderBody();
+      });
+    });
+  } else {
+    askPassword('New password:', pw => {
+      if (!pw) { msg('Security', 'Empty.'); return; }
+      cfg.supervisorPassword = pw; saveConfig(cfg);
+      msg('Security', 'Installed.'); renderBody();
+    });
+  }
+}
+
+function renderDiskTool(body) {
+  const d = loadDisk(), hw = loadHardware();
+  const wrap = document.createElement('div');
+  wrap.innerHTML = '<div class="section-title">Disk Tool</div>';
+  const maxPart = hw.storage.sizeMB;
+  const used = d.partitions.reduce((a, p) => a + p.sizeMB, 0);
+  wrap.innerHTML += `<div class="hint">Storage: ${hw.storage.type} ${maxPart} MB · Allocated: ${used} MB · Free: ${Math.max(0, maxPart - used)} MB</div>`;
+  if (!d.partitions.length) wrap.innerHTML += '<div style="color:var(--gold);margin:14px 0">No partitions.</div>';
+  else {
+    const t = document.createElement('table');
+    t.innerHTML = '<tr><th>ID</th><th>Label</th><th>Size</th><th>FS</th><th>Used</th><th>System</th></tr>';
+    d.partitions.forEach((p, i) => {
+      const tr = document.createElement('tr');
+      if (i === biosTableSel) tr.className = 'sel';
+      let sn = '-'; if (p.files && p.files['/system.json']) { try { sn = JSON.parse(p.files['/system.json'].content).systemName || '?'; } catch(e) { sn = '?'; } }
+      const u = p.files ? fmtSize(vfsUsedBytes(p)) : '-';
+      tr.innerHTML = `<td>${p.id}</td><td>${p.label}</td><td>${p.sizeMB} MB</td><td>${p.fs}</td><td>${u}</td><td>${sn}</td>`;
+      tr.onclick = () => { biosTableSel = i; renderBody(); };
+      t.appendChild(tr);
+    });
+    wrap.appendChild(t);
+  }
+  const a = document.createElement('div');
+  a.style.cssText = 'margin-top:18px;display:flex;gap:8px;flex-wrap:wrap';
+  a.innerHTML = '<button id="bCreate">Create</button><button id="bFormat">Format</button><button id="bDelete">Delete</button><button id="bAll">Format All</button>';
+  wrap.appendChild(a);
+  body.appendChild(wrap);
+  $('#bCreate').onclick = createPart;
+  $('#bFormat').onclick = formatPart;
+  $('#bDelete').onclick = deletePart;
+  $('#bAll').onclick = () => msg('Format All', 'Erase ALL partitions?', [{ label: 'Cancel' }, { label: 'Erase', action: () => { saveDisk({ partitions: [], nextId: 1 }); const c = loadConfig(); c.bootOrder = []; saveConfig(c); biosTableSel = 0; renderBody(); } }]);
+}
+function createPart() {
+  const label = prompt('Label:', 'SYSTEM'); if (!label) return;
+  const sizeStr = prompt('Size in MB:', '512'); const size = parseInt(sizeStr, 10);
+  if (!size || size < 128) { msg('Disk', 'Min 128 MB.'); return; }
+  const d = loadDisk(), hw = loadHardware();
+  const used = d.partitions.reduce((a, p) => a + p.sizeMB, 0);
+  if (used + size > hw.storage.sizeMB) { msg('Disk', `Not enough storage. Max: ${hw.storage.sizeMB} MB.`); return; }
+  d.partitions.push({ id: d.nextId++, label: label.slice(0, 16).toUpperCase(), sizeMB: size, fs: 'BF1', files: { '/': { type: 'dir', children: [], mtime: Date.now() } } });
+  saveDisk(d); renderBody();
+}
+function formatPart() {
+  const d = loadDisk(), p = d.partitions[biosTableSel];
+  if (!p) { msg('Disk', 'Select partition.'); return; }
+  msg('Format', 'Erase ' + p.label + '?', [{ label: 'Cancel' }, { label: 'Format', action: () => {
+    p.files = { '/': { type: 'dir', children: [], mtime: Date.now() } };
+    const c = biosState.cfg; c.bootOrder = c.bootOrder.filter(id => id !== p.id); saveConfig(c); saveDisk(d); renderBody();
+  }}]);
+}
+function deletePart() {
+  const d = loadDisk(), p = d.partitions[biosTableSel];
+  if (!p) { msg('Disk', 'Select partition.'); return; }
+  msg('Delete', 'Delete ' + p.label + '?', [{ label: 'Cancel' }, { label: 'Delete', action: () => {
+    const c = biosState.cfg; c.bootOrder = c.bootOrder.filter(id => id !== p.id); saveConfig(c);
+    d.partitions.splice(biosTableSel, 1); biosTableSel = 0; saveDisk(d); renderBody();
+  }}]);
+}
+
+function renderSoftwareTool(body) {
+  const wrap = document.createElement('div');
+  wrap.innerHTML = '<div class="section-title">Software Tool</div>';
+  const row = document.createElement('div');
+  row.style.cssText = 'display:flex;gap:10px';
+  row.innerHTML = `<button id="bBoot">Go to Boot Settings</button><button id="bInstall" ${biosState.pendingJson ? '' : 'disabled'}>Install</button>`;
+  wrap.appendChild(row);
+  const info = document.createElement('div');
+  info.style.cssText = 'margin-top:16px;color:var(--fg-dim);font-size:13px';
+  if (biosState.pendingJson) {
+    info.innerHTML = `Loaded: <span style="color:var(--accent)">${biosState.pendingFileName}</span><br>System: <span style="color:var(--accent)">${biosState.pendingJson.systemName || '?'}</span> v${biosState.pendingJson.version || '?'}`;
+  } else info.textContent = 'No system loaded.';
+  wrap.appendChild(info); body.appendChild(wrap);
+  $('#bBoot').onclick = openBootSettings;
+  if (biosState.pendingJson) $('#bInstall').onclick = installFlow;
+}
+function openBootSettings() {
+  hide(biosEl); show(bootEl);
+  $('#bootBar').style.width = '0%';
+  $('#bootHint').textContent = 'Select a system JSON...';
+  $('#bootCountdown').textContent = '';
+  const input = document.createElement('input'); input.type = 'file'; input.accept = '.json'; input.style.display = 'none';
+  document.body.appendChild(input);
+  input.onchange = () => {
+    const file = input.files[0]; if (!file) { input.remove(); openBIOS(); return; }
+    const r = new FileReader();
+    r.onload = () => {
+      let parsed = null, err = null;
+      try { parsed = JSON.parse(r.result); } catch(e) { err = e.message; }
+      input.remove(); hide(bootEl);
+      if (err || !parsed) { openBIOS(); msg('Boot', 'Invalid JSON: ' + (err || '?'), [{ label: 'OK', action: openBIOS }]); return; }
+      if (!parsed.systemName) { openBIOS(); msg('Boot', 'Missing systemName.', [{ label: 'OK', action: openBIOS }]); return; }
+      biosState.pendingJson = parsed; biosState.pendingFileName = file.name;
+      biosTab = 6; openBIOS();
+      msg('Boot', `Loaded "${parsed.systemName}".\nClick Install.`, [{ label: 'OK' }]);
+    };
+    r.readAsText(file);
+  };
+  input.click();
+}
+
+/* =========================================================
+   FILES MANAGEMENT
+   ========================================================= */
+let fmMode = null, fmSelPath = null, fmOsPid = null, fmOsPath = '/';
+
+function renderFilesManagement(body) {
+  const wrap = document.createElement('div');
+  wrap.innerHTML = `<div class="section-title">Files Management</div>
+    <div style="display:flex;gap:10px;margin:14px 0">
+      <button id="fmBiosBtn">BIOS Files</button><button id="fmOsBtn">OS Safe Mode</button>
+    </div>
+    <div class="warn-red">⚠ Editing BIOS files affects boot. Editing OS files bypasses the running system.</div>
+    <div id="fmPane"></div>`;
+  body.appendChild(wrap);
+  $('#fmBiosBtn').onclick = () => { fmMode = 'bios'; fmSelPath = null; renderFMPane(); };
+  $('#fmOsBtn').onclick = () => { fmMode = 'os'; fmOsPid = null; fmOsPath = '/'; fmSelPath = null; renderFMPane(); };
+  if (fmMode) renderFMPane();
+  else $('#fmPane').innerHTML = '<div style="color:var(--fg-dim);padding:14px">Choose a section.</div>';
+}
+function renderFMPane() {
+  const p = $('#fmPane'); if (!p) return; p.innerHTML = '';
+  if (fmMode === 'bios') renderFMBIOS(p);
+  else if (fmMode === 'os') renderFMOS(p);
+}
+function renderFMBIOS(pane) {
+  const fs = loadBiosFS();
+  const wrap = document.createElement('div');
+  wrap.innerHTML = `
+    <div class="warn-red">⚠ BIOS FILES — editing kernel-template.js, hardware.json, config.json, boot-logo.txt affects boot behavior.</div>
+    <div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap">
+      <button id="bNew">+ New</button>
+      <button id="bRen" ${fmSelPath ? '' : 'disabled'}>Rename</button>
+      <button id="bDel" ${fmSelPath ? '' : 'disabled'}>Delete</button>
+      <button id="bEdit" ${fmSelPath ? '' : 'disabled'}>✏ Edit Code</button>
+      <button id="bReset">Reset All</button>
+    </div>
+    <div id="bList" class="file-list"></div>`;
+  pane.appendChild(wrap);
+  const list = $('#bList');
+  const paths = Object.keys(fs).sort();
+  if (!paths.length) list.innerHTML = '<div style="color:var(--fg-dim);padding:6px">(empty)</div>';
+  paths.forEach(p => {
+    const row = document.createElement('div');
+    row.className = 'file-row' + (fmSelPath === p ? ' sel' : '');
+    row.innerHTML = `<span>📄 ${p}</span><span style="opacity:.6">${fs[p].length} B</span>`;
+    row.onclick = () => { fmSelPath = p; renderFMPane(); };
+    row.ondblclick = () => { openCodeEditor({ path: p, content: fs[p], scope: 'bios' }); };
+    list.appendChild(row);
+  });
+  $('#bNew').onclick = () => {
+    const n = prompt('New path (must start with /bios/):', '/bios/new.txt'); if (!n || !n.startsWith('/bios/')) return;
+    if (fs[n] !== undefined) { msg('Files', 'Exists.'); return; }
+    fs[n] = ''; saveBiosFS(fs); fmSelPath = n; renderFMPane();
+  };
+  $('#bEdit').onclick = () => { if (!fmSelPath) return; openCodeEditor({ path: fmSelPath, content: fs[fmSelPath] || '', scope: 'bios' }); };
+  $('#bRen').onclick = () => {
+    if (!fmSelPath) return;
+    const nn = prompt('Rename to:', fmSelPath); if (!nn || nn === fmSelPath || !nn.startsWith('/bios/')) return;
+    if (fs[nn] !== undefined) { msg('Files', 'Exists.'); return; }
+    fs[nn] = fs[fmSelPath]; delete fs[fmSelPath]; saveBiosFS(fs); fmSelPath = nn; renderFMPane();
+  };
+  $('#bDel').onclick = () => { if (!fmSelPath) return; msg('Delete', 'Delete ' + fmSelPath + '?', [{ label: 'Cancel' }, { label: 'Delete', action: () => { delete fs[fmSelPath]; saveBiosFS(fs); fmSelPath = null; renderFMPane(); } }]); };
+  $('#bReset').onclick = () => msg('Reset', 'Reset all BIOS files?', [{ label: 'Cancel' }, { label: 'Reset', action: () => { saveBiosFS(Object.assign({}, DEFAULT_BIOS_FILES)); fmSelPath = null; renderFMPane(); } }]);
+}
+
+function renderFMOS(pane) {
+  const d = loadDisk(), systems = d.partitions.filter(p => p.files && p.files['/boot.json']);
+  if (!fmOsPid) {
+    const wrap = document.createElement('div');
+    wrap.innerHTML = `<div class="warn-yellow">⚠ OS SAFE MODE — Editing without running the system.</div><div class="section-title">Choose a system</div>`;
+    if (!systems.length) { wrap.innerHTML += '<div style="color:var(--gold);padding:10px">No systems.</div>'; pane.appendChild(wrap); return; }
+    const list = document.createElement('div'); list.className = 'file-list';
+    systems.forEach(p => {
+      let s = {}; try { s = JSON.parse(p.files['/system.json'].content); } catch(e) {}
+      const row = document.createElement('div');
+      row.className = 'file-row';
+      row.textContent = `💾 ${p.label} — ${s.systemName || '?'} v${s.version || '?'}`;
+      row.onclick = () => { fmOsPid = p.id; fmOsPath = '/'; fmSelPath = null; renderFMPane(); };
+      list.appendChild(row);
+    });
+    wrap.appendChild(list); pane.appendChild(wrap); return;
+  }
+  const dd = loadDisk(), part = dd.partitions.find(p => p.id === fmOsPid);
+  if (!part) { fmOsPid = null; renderFMPane(); return; }
+  let sys = {}; try { sys = JSON.parse(part.files['/system.json'].content); } catch(e) {}
+
+  const wrap = document.createElement('div');
+  wrap.innerHTML = `
+    <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap">
+      <button id="osBack">← Back</button>
+      <span style="color:var(--accent);font-weight:600">${part.label} — ${sys.systemName || '?'}</span>
+      <span style="margin-left:auto;font-size:11px;color:var(--fg-dim);font-family:monospace">Used ${fmtSize(vfsUsedBytes(part))} / ${fmtSize(vfsTotalBytes(part))}</span>
+    </div>
+    <div style="display:flex;gap:5px;margin-bottom:10px;flex-wrap:wrap">
+      <button id="osUp">↑</button><button id="osRefresh">⟳</button>
+      <button id="osNewFile">+ File</button><button id="osNewDir">+ Folder</button>
+      <button id="osRen" ${fmSelPath ? '' : 'disabled'}>Rename</button>
+      <button id="osDel" ${fmSelPath ? '' : 'disabled'}>Delete</button>
+      <button id="osEdit" ${fmSelPath ? '' : 'disabled'}>✏ Edit Code</button>
+      <button id="osVal">Validate</button><button id="osBackup">Backup</button><button id="osRestore">Restore</button>
+    </div>
+    <div id="osCr" style="font-size:11px;color:var(--fg-dim);margin-bottom:8px"></div>
+    <div style="display:flex;gap:10px">
+      <div id="osSide" style="width:160px;border-right:1px solid var(--border);padding-right:8px;font-size:11px"></div>
+      <div id="osList" class="file-list" style="flex:1;max-height:280px"></div>
+    </div>
+    <div id="osSt" style="font-size:10px;color:var(--fg-dim);margin-top:6px;font-family:monospace"></div>`;
+  pane.appendChild(wrap);
+  const cr = $('#osCr'), side = $('#osSide'), list = $('#osList'), st = $('#osSt');
+
+  dd.partitions.forEach(p => {
+    const div = document.createElement('div');
+    div.className = 'file-row' + (p.id === fmOsPid ? ' sel' : '');
+    div.textContent = '💾 ' + p.label;
+    div.onclick = () => { fmOsPid = p.id; fmOsPath = '/'; fmSelPath = null; renderFMPane(); };
+    side.appendChild(div);
+  });
+  const parts = fmOsPath.split('/').filter(Boolean);
+  cr.innerHTML = '<span data-p="/" style="cursor:pointer;color:var(--accent)">' + part.label + '</span>' + parts.map((n, i) => ' / <span data-p="/' + parts.slice(0, i + 1).join('/') + '" style="cursor:pointer;color:var(--accent)">' + n + '</span>').join('');
+  cr.querySelectorAll('span').forEach(s => s.onclick = () => { fmOsPath = s.getAttribute('data-p'); fmSelPath = null; renderFMPane(); });
+
+  const items = vfsList(part, fmOsPath) || [];
+  if (!items.length) list.innerHTML = '<div style="color:var(--fg-dim);padding:6px">(empty)</div>';
+  items.forEach(it => {
+    const row = document.createElement('div');
+    row.className = 'file-row' + (fmSelPath === it.path ? ' sel' : '');
+    row.innerHTML = `<span>${it.type === 'dir' ? '📁' : '📄'} ${it.name}</span><span style="opacity:.6">${it.type === 'file' ? fmtSize(it.size) : '—'}</span>`;
+    row.onclick = () => { fmSelPath = it.path; renderFMPane(); };
+    row.ondblclick = () => {
+      if (it.type === 'dir') { fmOsPath = it.path; fmSelPath = null; renderFMPane(); }
+      else {
+        const c = vfsRead(part, it.path); if (c === null) return;
+        const danger = it.path === '/boot.json' || it.path === '/kernel.js';
+        if (danger) {
+          msg('Dangerous', 'Editing ' + it.path + ' may prevent boot.\nContinue?', [
+            { label: 'Cancel' },
+            { label: 'Continue', action: () => openCodeEditor({ path: it.path, content: c, scope: 'os', pid: fmOsPid }) }
+          ]);
+        } else openCodeEditor({ path: it.path, content: c, scope: 'os', pid: fmOsPid });
+      }
+    };
+    list.appendChild(row);
+  });
+  st.textContent = `${items.length} item(s) in ${fmOsPath}`;
+
+  $('#osBack').onclick = () => { fmOsPid = null; fmSelPath = null; renderFMPane(); };
+  $('#osUp').onclick = () => { if (fmOsPath === '/') return; const idx = fmOsPath.lastIndexOf('/'); fmOsPath = idx <= 0 ? '/' : fmOsPath.slice(0, idx); fmSelPath = null; renderFMPane(); };
+  $('#osRefresh').onclick = () => renderFMPane();
+  $('#osNewFile').onclick = () => { const n = prompt('Name:', 'new.txt'); if (!n) return; try { vfsWrite(part, (fmOsPath === '/' ? '/' : fmOsPath + '/') + n, ''); persist(part); renderFMPane(); } catch(e) { msg('Files', e.message); } };
+  $('#osNewDir').onclick = () => { const n = prompt('Name:', 'NewFolder'); if (!n) return; try { vfsMkdir(part, (fmOsPath === '/' ? '/' : fmOsPath + '/') + n); persist(part); renderFMPane(); } catch(e) { msg('Files', e.message); } };
+  $('#osEdit').onclick = () => { if (!fmSelPath) return; const c = vfsRead(part, fmSelPath); if (c === null) return; openCodeEditor({ path: fmSelPath, content: c, scope: 'os', pid: fmOsPid }); };
+  $('#osRen').onclick = () => {
+    if (!fmSelPath) return;
+    const on = fmSelPath.split('/').pop();
+    const nn = prompt('Rename:', on); if (!nn || nn === on) return;
+    const par = fmSelPath.slice(0, fmSelPath.lastIndexOf('/')) || '/';
+    const np = (par === '/' ? '/' : par + '/') + nn;
+    try { vfsRename(part, fmSelPath, np); persist(part); fmSelPath = np; renderFMPane(); } catch(e) { msg('Files', e.message); }
+  };
+  $('#osDel').onclick = () => { if (!fmSelPath) return; msg('Delete', 'Delete ' + fmSelPath + '?', [{ label: 'Cancel' }, { label: 'Delete', action: () => { try { vfsRm(part, fmSelPath); persist(part); fmSelPath = null; renderFMPane(); } catch(e) { msg('Files', e.message); } } }]); };
+  $('#osVal').onclick = () => {
+    const errs = [];
+    const b = part.files['/boot.json'], s = part.files['/system.json'];
+    if (!b) errs.push('Missing /boot.json'); else { try { const j = JSON.parse(b.content); if (!j.magic || (!j.magic.startsWith('BOOTFORGE') && !j.magic.startsWith('NOVA'))) errs.push('/boot.json magic mismatch'); } catch(e) { errs.push('/boot.json invalid'); } }
+    if (!s) errs.push('Missing /system.json'); else { try { const j = JSON.parse(s.content); if (!j.systemName) errs.push('/system.json missing systemName'); } catch(e) { errs.push('/system.json invalid'); } }
+    if (!part.files['/kernel.js']) errs.push('Missing /kernel.js');
+    msg('Validation', errs.length ? 'Issues:\n' + errs.join('\n') : 'System looks OK.');
+  };
+  $('#osBackup').onclick = () => { pushBackup(part.id, JSON.parse(JSON.stringify(part.files))); msg('Backup', 'Saved. Total: ' + loadBackups(part.id).length); };
+  $('#osRestore').onclick = () => {
+    const listB = loadBackups(part.id);
+    if (!listB.length) { msg('Restore', 'No backups.'); return; }
+    const b = $('#msgBtns'); $('#msgTitle').textContent = 'Select Backup'; $('#msgText').textContent = 'Choose snapshot:'; b.innerHTML = '';
+    listB.forEach((snap, i) => {
+      const btn = document.createElement('button');
+      btn.textContent = '#' + (i + 1) + ' — ' + new Date(snap.at).toLocaleString();
+      btn.onclick = () => { hide(msgEl); part.files = JSON.parse(JSON.stringify(snap.files)); persist(part); msg('Restore', 'Done.'); renderFMPane(); };
+      b.appendChild(btn);
+    });
+    const c = document.createElement('button'); c.textContent = 'Cancel'; c.onclick = () => hide(msgEl); b.appendChild(c); show(msgEl);
+  };
+}
+
+function renderExit(body) {
+  const wrap = document.createElement('div');
+  wrap.innerHTML = `<div class="section-title">Exit</div>
+    <div style="margin:14px 0;display:flex;flex-direction:column;gap:10px;">
+      <button id="exSave">Save &amp; Exit (Reboot)</button>
+      <button id="exDiscard">Discard &amp; Exit</button>
+      <button id="exDefaults">Load Defaults</button>
+    </div>`;
+  body.appendChild(wrap);
+  $('#exSave').onclick = () => { saveConfig(biosState.cfg); startBoot(); };
+  $('#exDiscard').onclick = () => startBoot();
+  $('#exDefaults').onclick = () => {
+    biosState.cfg = Object.assign({}, DEFAULT_CONFIG, { date: new Date().toISOString() });
+    saveConfig(biosState.cfg);
+    saveHardware(Object.assign({}, DEFAULT_HARDWARE));
+    renderBody();
+  };
+}
+
+/* =========================================================
+   INSTALLER
+   ========================================================= */
+function installFlow() {
+  const sys = biosState.pendingJson;
+  if (!sys) { msg('Install', 'Load JSON first.'); return; }
+  const d = loadDisk();
+  if (!d.partitions.length) { msg('Install', 'Create a partition first.'); return; }
+  const b = $('#msgBtns');
+  $('#msgTitle').textContent = 'Select Target Partition';
+  $('#msgText').textContent = `Install "${sys.systemName}" onto:`;
+  b.innerHTML = '';
+  d.partitions.forEach(p => {
+    const btn = document.createElement('button');
+    btn.textContent = p.label + ' (' + p.sizeMB + ' MB)';
+    btn.onclick = () => {
+      hide(msgEl);
+      if (p.files && p.files['/system.json']) {
+        msg('Overwrite?', `Partition ${p.label} has a system. Overwrite?`, [{ label: 'Cancel' }, { label: 'Overwrite', action: () => runInstaller(p, sys) }]);
+      } else runInstaller(p, sys);
+    };
+    b.appendChild(btn);
+  });
+  const c = document.createElement('button'); c.textContent = 'Cancel'; c.onclick = () => hide(msgEl); b.appendChild(c);
+  show(msgEl);
+}
+function runInstaller(part, sys) {
+  hide(biosEl); show(instEl);
+  const bar = $('#instBar'), pct = $('#instPct'), sub = $('#instSub'), log = $('#instLog');
+  bar.style.width = '0%'; pct.textContent = '0%'; log.innerHTML = ''; sub.textContent = 'Preparing...';
+  const bootJson = { magic: 'BOOTFORGE-BOOT-2', kernel: '/kernel.js', system: '/system.json', systemName: sys.systemName, version: sys.version || '1.0', createdAt: Date.now() };
+  const fs = loadBiosFS();
+  const kernelJs = fs['/bios/kernel-template.js'] || DEFAULT_KERNEL_TEMPLATE;
+  const filesToWrite = [
+    { path: '/boot.json',   content: JSON.stringify(bootJson, null, 2) },
+    { path: '/kernel.js',   content: kernelJs },
+    { path: '/system.json', content: JSON.stringify(sys, null, 2) },
+    { path: '/README.md',   content: '# ' + sys.systemName + '\n\nInstalled ' + new Date().toISOString() + '\n\nA Bootforge Project creation.\n' },
+    { path: '/etc',         dir: true },
+    { path: '/etc/motd',    content: 'Welcome to ' + sys.systemName + '!\n' },
+    { path: '/home',        dir: true },
+    { path: '/home/user',   dir: true },
+    { path: '/home/user/notes.txt', content: 'My first note on ' + sys.systemName + '.\n' }
+  ];
+  let idx = 0;
+  function logLine(t, ok) {
+    const div = document.createElement('div'); div.textContent = t; if (ok) div.classList.add('done');
+    log.appendChild(div); while (log.children.length > 8) log.removeChild(log.firstChild);
+  }
+  part.files = { '/': { type: 'dir', children: [], mtime: Date.now() } };
+  function step() {
+    if (idx >= filesToWrite.length) {
+      const dd = loadDisk(); const tp = dd.partitions.find(p => p.id === part.id); tp.files = part.files; saveDisk(dd);
+      const c = loadConfig(); if (!c.bootOrder.includes(part.id)) { c.bootOrder.push(part.id); saveConfig(c); }
+      sub.textContent = 'Installation complete. Rebooting...';
+      logLine('Done. Rebooting in 1.5s...', true);
+      bar.style.width = '100%'; pct.textContent = '100%';
+      setTimeout(startBoot, 1500); return;
+    }
+    const f = filesToWrite[idx];
+    sub.textContent = (f.dir ? 'mkdir ' : 'write ') + f.path + '...';
+    logLine((f.dir ? 'mkdir ' : 'write ') + f.path);
+    setTimeout(() => {
+      try { if (f.dir) vfsMkdir(part, f.path); else vfsWrite(part, f.path, f.content); logLine('  ok', true); }
+      catch(e) { logLine('  ERROR: ' + e.message); }
+      idx++;
+      const p = Math.round((idx / filesToWrite.length) * 100);
+      bar.style.width = p + '%'; pct.textContent = p + '%';
+      step();
+    }, 250);
+  }
+  setTimeout(step, 400);
+}
+
+/* =========================================================
+   VFS API
+   ========================================================= */
+function makeVfsApi(part) {
+  return {
+    part,
+    list: p => vfsList(part, p),
+    stat: p => vfsStat(part, p),
+    read: p => vfsRead(part, p),
+    write: (p, c) => { vfsWrite(part, p, c); persist(part); },
+    mkdir: p => { vfsMkdir(part, p); persist(part); },
+    rm: p => { vfsRm(part, p); persist(part); },
+    rename: (a, b) => { vfsRename(part, a, b); persist(part); },
+    df: () => vfsDF(part),
+    exists: p => !!part.files[vfsNormalize(p)],
+    fmtSize
+  };
+}
+
+/* =========================================================
+   RUNTIME
+   ========================================================= */
+let rtWinSeq = 0, rtOpenWindows = {}, rtVfs = null, rtSys = null;
+
+function buildDesktop(sys, vfs, hw) {
+  rtVfs = vfs; rtSys = sys;
+  window.__SYS_CFG__ = sys;
+  let theme = { wallpaper: sys.desktop.wallpaper, accent: sys.desktop.accent || '#4af' };
+  try { const t = vfs.read(sys.desktop.themeFile || '/etc/theme.json'); if (t) theme = Object.assign(theme, JSON.parse(t)); } catch(e) {}
+  applyTheme(theme);
+  const iconsEl = $('#rtIcons'); iconsEl.innerHTML = '';
+  (sys.desktop.icons || []).forEach(ic => {
+    const d = document.createElement('div'); d.className = 'rt-icon';
+    d.innerHTML = `<span class="glyph">${ic.icon || '⬛'}</span><span class="label">${ic.label || ic.id}</span>`;
+    d.onclick = () => handleAction(ic.action, ic, sys, vfs);
+    iconsEl.appendChild(d);
+  });
+  $('#rtStart').onclick = e => { e.stopPropagation(); toggleStartMenu(sys, vfs); };
+  refreshTaskbar();
+  $('#rtWindows').innerHTML = ''; rtOpenWindows = {};
+  updateClock(); setInterval(updateClock, 1000);
+}
+function applyTheme(theme) {
+  if (theme.wallpaper) $('#rtWallpaper').style.background = theme.wallpaper;
+  document.documentElement.style.setProperty('--accent', theme.accent || '#4af');
+}
+function toggleStartMenu(sys, vfs) {
+  const ex = $('#rtStartMenu'); if (ex) { ex.remove(); return; }
+  const cfg = (sys.desktop && sys.desktop.startMenu) || null;
+  const m = document.createElement('div');
+  m.id = 'rtStartMenu';
+  m.style.cssText = 'position:absolute;bottom:60px;left:12px;width:280px;background:rgba(4,20,40,.9);border:1px solid rgba(74,170,255,.4);box-shadow:0 20px 60px rgba(0,0,0,.7),0 0 30px rgba(74,170,255,.2);z-index:50;padding:8px;border-radius:12px;backdrop-filter:blur(30px);';
+  const header = document.createElement('div');
+  header.style.cssText = 'padding:8px 12px;font-size:11px;color:var(--fg-dim);border-bottom:1px solid rgba(255,255,255,.1);margin-bottom:6px;text-transform:uppercase;letter-spacing:1.5px;';
+  header.textContent = (cfg && cfg.title) || (sys.systemName + ' Menu');
+  m.appendChild(header);
+  function addItem(label, icon, action, color) {
+    const row = document.createElement('div');
+    row.style.cssText = 'padding:9px 12px;color:' + (color || '#e6f2ff') + ';cursor:pointer;font-size:13px;border-radius:6px;display:flex;align-items:center;gap:10px;transition:all .15s;';
+    row.innerHTML = `<span style="width:20px;text-align:center">${icon || '·'}</span><span>${label}</span>`;
+    row.onmouseenter = () => { row.style.background = 'rgba(74,170,255,.15)'; };
+    row.onmouseleave = () => { row.style.background = 'transparent'; };
+    row.onclick = () => { m.remove(); if (typeof action === 'function') action(); };
+    m.appendChild(row);
+  }
+  const items = (cfg && Array.isArray(cfg.items)) ? cfg.items : (sys.apps || []).map(a => ({ type: 'app', id: a.id, label: a.title }));
+  items.forEach(it => {
+    if (it.type === 'separator') { const s = document.createElement('div'); s.style.cssText = 'height:1px;background:rgba(255,255,255,.1);margin:6px 0;'; m.appendChild(s); return; }
+    if (it.type === 'app') {
+      const app = (sys.apps || []).find(a => a.id === it.id); if (!app) return;
+      const ico = (sys.desktop.icons || []).find(x => x.id === it.id);
+      addItem(it.label || app.title, (ico && ico.icon) || it.icon, () => openAppWindow(app, vfs));
+    } else if (it.type === 'action') {
+      addItem(it.label, it.icon, () => handleAction(it.action, null, sys, vfs));
+    } else if (it.type === 'restart') {
+      addItem(it.label || '↻ Restart', it.icon || '↻', () => startBoot(), '#ff8888');
+    } else if (it.type === 'shutdown') {
+      addItem(it.label || '⏻ Shutdown', it.icon || '⏻', () => {
+        msg('Shutdown', 'Power off.', [{ label: 'OK', action: () => { hide(rtEl); openBIOS(); } }]);
+      }, '#ff8888');
+    }
+  });
+  document.body.appendChild(m);
+  document.addEventListener('click', function close(e) {
+    if (!m.contains(e.target) && e.target.id !== 'rtStart') { m.remove(); document.removeEventListener('click', close); }
+  });
+}
+function updateClock() { $('#rtClock').textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }
+function handleAction(action, icon, sys, vfs) {
+  if (!action) return;
+  if (action.startsWith('openApp:')) {
+    const id = action.slice(8);
+    const app = (sys.apps || []).find(a => a.id === id);
+    if (!app) { msg('Runtime', 'App not found: ' + id); return; }
+    openAppWindow(app, vfs);
+  } else if (action.startsWith('msg:')) msg('Runtime', action.slice(4));
+}
+function openAppWindow(app, vfs) {
+  const id = 'w' + (++rtWinSeq);
+  const el = document.createElement('div');
+  el.className = 'rt-win';
+  el.style.left = (40 + Math.random() * 120) + 'px';
+  el.style.top = (40 + Math.random() * 80) + 'px';
+  el.style.width = (app.width || 640) + 'px';
+  el.style.height = (app.height || 420) + 'px';
+  el.innerHTML = `<div class="titlebar"><span class="t">${app.title || app.id}</span><span class="ctrls"><button data-a="min">_</button><button data-a="close">×</button></span></div><div class="content"></div>`;
+  const content = el.querySelector('.content');
+  if (app.type === 'builtin:explorer') renderExplorer(content, vfs);
+  else if (app.type === 'builtin:editor') renderEditor(content, vfs, app.filePath || '/home/user/notes.txt');
+  else if (app.type === 'builtin:terminal') renderTerminal(content, vfs);
+  else if (app.type === 'builtin:settings') renderSettings(content, vfs);
+  else if (app.type === 'builtin:about') renderAbout(content, vfs);
+  else {
+    if (app.styles) { const s = document.createElement('style'); s.textContent = app.styles; content.appendChild(s); }
+    content.innerHTML += app.content || '<i>(empty)</i>';
+    if (app.script) {
+      try { const s = document.createElement('script'); s.textContent = app.script; content.appendChild(s); }
+      catch(e) { content.innerHTML += '<pre style="color:#f55">' + e.message + '</pre>'; }
+    }
+  }
+  const tb = el.querySelector('.titlebar');
+  let dragging = false, ox = 0, oy = 0;
+  tb.onmousedown = e => { dragging = true; ox = e.clientX - el.offsetLeft; oy = e.clientY - el.offsetTop; el.style.zIndex = 1000 + rtWinSeq; };
+  document.addEventListener('mousemove', e => { if (!dragging) return; el.style.left = Math.max(0, e.clientX - ox) + 'px'; el.style.top = Math.max(0, e.clientY - oy) + 'px'; });
+  document.addEventListener('mouseup', () => dragging = false);
+  el.querySelector('[data-a=close]').onclick = () => { el.remove(); delete rtOpenWindows[id]; refreshTaskbar(); };
+  el.querySelector('[data-a=min]').onclick = () => { rtOpenWindows[id].minimized = true; el.style.display = 'none'; refreshTaskbar(); };
+  el.addEventListener('mousedown', () => { el.style.zIndex = 1000 + rtWinSeq; });
+  $('#rtWindows').appendChild(el);
+  rtOpenWindows[id] = { el, minimized: false, title: app.title || app.id };
+  refreshTaskbar();
+}
+function refreshTaskbar() {
+  const t = $('#rtTasks'); t.innerHTML = '';
+  if (rtSys && rtSys.desktop && rtSys.desktop.pinned) {
+    rtSys.desktop.pinned.forEach(id => {
+      const app = (rtSys.apps || []).find(a => a.id === id); if (!app) return;
+      const b = document.createElement('div'); b.className = 'task-item';
+      const ico = (rtSys.desktop.icons || []).find(x => x.id === id);
+      b.textContent = (ico ? ico.icon + ' ' : '') + app.title;
+      b.onclick = () => openAppWindow(app, rtVfs);
+      t.appendChild(b);
+    });
+  }
+  Object.entries(rtOpenWindows).forEach(([id, w]) => {
+    const b = document.createElement('div'); b.className = 'task-item'; b.textContent = w.title;
+    b.onclick = () => { if (w.minimized) { w.minimized = false; w.el.style.display = 'flex'; } w.el.style.zIndex = 1000 + (++rtWinSeq); };
+    t.appendChild(b);
+  });
+}
+
+/* =========================================================
+   BUILT-IN APPS
+   ========================================================= */
+function renderExplorer(root, vfs) {
+  let cwd = '/', sel = null, sortBy = 'name', clip = null;
+  const wrap = document.createElement('div'); wrap.className = 'ex-wrap';
+  wrap.innerHTML = `<div class="ex-toolbar"><button data-a="up">↑</button><button data-a="refresh">⟳</button><button data-a="newfolder">+ Folder</button><button data-a="newfile">+ File</button><button data-a="copy" disabled>Copy</button><button data-a="cut" disabled>Cut</button><button data-a="paste">Paste</button><button data-a="rename" disabled>Rename</button><button data-a="delete" disabled>Delete</button><button data-a="props" disabled>Props</button><select id="exSort" style="margin-left:auto;background:rgba(0,0,0,.3);color:var(--fg);border:1px solid var(--border);border-radius:4px;font-family:inherit;font-size:11px;padding:2px 4px"><option value="name">Name</option><option value="size">Size</option><option value="mtime">Date</option></select></div><div class="ex-crumbs"></div><div style="display:flex;gap:4px;margin-bottom:6px"><input id="exPath" placeholder="Path + Enter" style="flex:1;background:rgba(0,0,0,.3);color:var(--fg);border:1px solid var(--border);border-radius:4px;padding:4px 8px;font-family:inherit;font-size:11px;outline:none"></div><div class="ex-body"><div class="ex-side"></div><div class="ex-main"></div></div><div class="ex-status"></div>`;
+  root.innerHTML = ''; root.appendChild(wrap);
+  const cr = wrap.querySelector('.ex-crumbs'), side = wrap.querySelector('.ex-side'), main = wrap.querySelector('.ex-main'), st = wrap.querySelector('.ex-status'), tb = wrap.querySelector('.ex-toolbar'), pi = wrap.querySelector('#exPath'), ss = wrap.querySelector('#exSort');
+  ss.onchange = () => { sortBy = ss.value; render(); };
+  pi.onkeydown = e => { if (e.key === 'Enter') { const s = vfs.stat(pi.value.trim()); if (s && s.type === 'dir') { cwd = s.path; sel = null; render(); } } };
+  function iconFor(n) {
+    const e = (n.split('.').pop() || '').toLowerCase();
+    if (['txt', 'md', 'log'].includes(e)) return '📄';
+    if (e === 'json') return '🧾';
+    if (['js', 'ts'].includes(e)) return '📜';
+    if (['png', 'jpg', 'jpeg', 'gif', 'svg'].includes(e)) return '🖼️';
+    return '📄';
+  }
+  function render() {
+    side.innerHTML = '';
+    loadDisk().partitions.forEach(p => {
+      const df = vfsDF(p);
+      const div = document.createElement('div');
+      div.className = 'drv' + (p.id === vfs.part.id ? ' active' : '');
+      div.innerHTML = `💾 ${p.label}<small>${fmtSize(df.used)} / ${fmtSize(df.total)}</small><small style="color:var(--accent)">free ${fmtSize(df.free)}</small>`;
+      div.onclick = () => { if (p.id === vfs.part.id) { cwd = '/'; sel = null; render(); } };
+      side.appendChild(div);
+    });
+    const parts = cwd.split('/').filter(Boolean);
+    cr.innerHTML = '<span data-p="/">💾 ' + vfs.part.label + '</span>' + parts.map((n, i) => ' / <span data-p="/' + parts.slice(0, i + 1).join('/') + '">' + n + '</span>').join('');
+    cr.querySelectorAll('span').forEach(s => s.onclick = () => { cwd = s.getAttribute('data-p'); sel = null; render(); });
+    pi.value = cwd;
+    main.innerHTML = '';
+    let items = vfs.list(cwd) || [];
+    items.sort((a, b) => { if (a.type !== b.type) return a.type === 'dir' ? -1 : 1; if (sortBy === 'size') return (b.size || 0) - (a.size || 0); if (sortBy === 'mtime') return (b.mtime || 0) - (a.mtime || 0); return a.name.localeCompare(b.name); });
+    if (!items.length) main.innerHTML = '<div style="color:var(--fg-dim);padding:12px">(empty)</div>';
+    items.forEach(it => {
+      const row = document.createElement('div');
+      row.className = 'ex-row' + (sel === it.path ? ' sel' : '');
+      row.innerHTML = `<span class="ico">${it.type === 'dir' ? '📁' : iconFor(it.name)}</span><span class="name">${it.name}</span><span class="size">${it.type === 'file' ? fmtSize(it.size) : '—'}</span>`;
+      row.onclick = () => { sel = it.path; render(); };
+      row.ondblclick = () => { if (it.type === 'dir') { cwd = it.path; sel = null; render(); } else openAppWindow({ id: 'editor', title: 'Editor — ' + it.name, type: 'builtin:editor', width: 600, height: 420, filePath: it.path }, vfs); };
+      main.appendChild(row);
+    });
+    const df = vfs.df();
+    st.textContent = `${items.length} item(s) — ${fmtSize(df.used)} / ${fmtSize(df.total)} — free ${fmtSize(df.free)}`;
+    ['rename', 'delete', 'props', 'copy', 'cut'].forEach(k => tb.querySelector('[data-a=' + k + ']').disabled = !sel);
+  }
+  function copyRec(src, dst) {
+    const s = vfs.stat(src); if (!s) throw new Error('Missing.');
+    if (s.type === 'dir') { vfs.mkdir(dst); (vfs.list(src) || []).forEach(it => copyRec(it.path, dst === '/' ? '/' + it.name : dst + '/' + it.name)); }
+    else vfs.write(dst, vfs.read(src));
+  }
+  tb.querySelector('[data-a=up]').onclick = () => { if (cwd === '/') return; const i = cwd.lastIndexOf('/'); cwd = i <= 0 ? '/' : cwd.slice(0, i); sel = null; render(); };
+  tb.querySelector('[data-a=refresh]').onclick = render;
+  tb.querySelector('[data-a=newfolder]').onclick = () => { const n = prompt('Folder:', 'NewFolder'); if (!n) return; try { vfs.mkdir((cwd === '/' ? '/' : cwd + '/') + n); render(); } catch(e) { msg('Explorer', e.message); } };
+  tb.querySelector('[data-a=newfile]').onclick = () => { const n = prompt('File:', 'new.txt'); if (!n) return; try { vfs.write((cwd === '/' ? '/' : cwd + '/') + n, ''); render(); } catch(e) { msg('Explorer', e.message); } };
+  tb.querySelector('[data-a=copy]').onclick = () => { if (sel) { clip = { path: sel, cut: false }; notify('Copied'); } };
+  tb.querySelector('[data-a=cut]').onclick = () => { if (sel) { clip = { path: sel, cut: true }; notify('Cut'); } };
+  tb.querySelector('[data-a=paste]').onclick = () => {
+    if (!clip) return;
+    const name = clip.path.split('/').pop();
+    let t = (cwd === '/' ? '/' : cwd + '/') + name; let n = 1;
+    while (vfs.exists(t)) t = (cwd === '/' ? '/' : cwd + '/') + name.replace(/(\.[^.]+)?$/, '_' + (++n) + '$1');
+    try { copyRec(clip.path, t); if (clip.cut) { vfs.rm(clip.path); clip = null; } render(); } catch(e) { msg('Explorer', e.message); }
+  };
+  tb.querySelector('[data-a=rename]').onclick = () => {
+    if (!sel) return;
+    const on = sel.split('/').pop(); const nn = prompt('Rename:', on); if (!nn || nn === on) return;
+    const par = sel.slice(0, sel.lastIndexOf('/')) || '/'; const np = (par === '/' ? '/' : par + '/') + nn;
+    try { vfs.rename(sel, np); sel = np; render(); } catch(e) { msg('Explorer', e.message); }
+  };
+  tb.querySelector('[data-a=delete]').onclick = () => { if (!sel) return; const s = vfs.stat(sel); msg('Delete', `Delete ${s.type} "${sel}"?`, [{ label: 'Cancel' }, { label: 'Delete', action: () => { try { vfs.rm(sel); sel = null; render(); } catch(e) { msg('Explorer', e.message); } } }]); };
+  tb.querySelector('[data-a=props]').onclick = () => { if (!sel) return; const s = vfs.stat(sel); msg('Properties', `Path: ${s.path}\nType: ${s.type}\nSize: ${fmtSize(s.size)}\nModified: ${new Date(s.mtime).toLocaleString()}`); };
+  render();
+}
+
+function renderEditor(root, vfs, filePath) {
+  let cur = filePath;
+  const wrap = document.createElement('div'); wrap.className = 'ed';
+  wrap.innerHTML = `<div style="display:flex;justify-content:space-between;font-size:11px;color:var(--accent);margin-bottom:6px"><span class="p"></span><span class="m" style="color:#ff8888"></span></div><textarea spellcheck="false"></textarea><div class="edbar"><span class="s"></span><button data-a="save">Save</button></div>`;
+  root.innerHTML = ''; root.appendChild(wrap);
+  const ta = wrap.querySelector('textarea'), p = wrap.querySelector('.p'), s = wrap.querySelector('.s'), m = wrap.querySelector('.m');
+  function load(path) { cur = path; const c = vfs.read(path); if (c === null) { msg('Editor', 'Cannot read.'); return; } ta.value = c; p.textContent = path; s.textContent = 'bytes: ' + c.length; m.textContent = ''; }
+  ta.oninput = () => { m.textContent = '● modified'; s.textContent = 'bytes: ' + ta.value.length; };
+  function save() { try { vfs.write(cur, ta.value); m.textContent = ''; s.textContent = 'saved — ' + ta.value.length; notify('Saved'); } catch(e) { msg('Editor', e.message); } }
+  wrap.querySelector('[data-a=save]').onclick = save;
+  ta.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); save(); } });
+  load(cur);
+}
+
+function renderTerminal(root, vfs) {
+  let cwd = '/'; const hist = []; let hi = -1;
+  const wrap = document.createElement('div'); wrap.className = 'term';
+  wrap.innerHTML = `<div class="out"></div><div class="prompt"><span>$</span><input autocomplete="off"></div>`;
+  root.innerHTML = ''; root.appendChild(wrap);
+  const out = wrap.querySelector('.out'), input = wrap.querySelector('input'), prompt = wrap.querySelector('.prompt span');
+  function log(x, c) { const d = document.createElement('div'); d.textContent = x; if (c) d.style.color = c; out.appendChild(d); out.scrollTop = out.scrollHeight; }
+  function setP() { prompt.textContent = 'user@bootforge:' + cwd + '$'; }
+  log('Bootforge OS Terminal v4 — "help"');
+  setP();
+  setTimeout(() => input.focus(), 50);
+  input.onkeydown = e => {
+    if (e.key === 'ArrowUp') { if (hist.length) { hi = hi === -1 ? hist.length - 1 : Math.max(0, hi - 1); input.value = hist[hi]; } e.preventDefault(); return; }
+    if (e.key === 'ArrowDown') { if (hi !== -1) { hi = Math.min(hist.length - 1, hi + 1); input.value = hist[hi]; } e.preventDefault(); return; }
+    if (e.key !== 'Enter') return;
+    const line = input.value.trim(); input.value = ''; if (!line) return;
+    hist.push(line); hi = -1; log(prompt.textContent + ' ' + line);
+    const [cmd, ...args] = line.split(/\s+/);
+    const abs = p => p ? (p.startsWith('/') ? p : (cwd === '/' ? '/' + p : cwd + '/' + p)) : '';
+    try {
+      if (cmd === 'help') log('ls cd pwd cat mkdir touch rm cp mv df stat tree edit clear sudo kernel');
+      else if (cmd === 'pwd') log(cwd);
+      else if (cmd === 'ls') { const l = vfs.list(cwd) || []; l.forEach(it => log((it.type === 'dir' ? 'd ' : '- ') + it.name + (it.type === 'file' ? ' (' + fmtSize(it.size) + ')' : ''))); if (!l.length) log('(empty)'); }
+      else if (cmd === 'cd') { const s = vfs.stat(abs(args[0] || '/')); if (!s || s.type !== 'dir') log('not a dir', '#ff8888'); else { cwd = s.path; setP(); } }
+      else if (cmd === 'cat') { const c = vfs.read(abs(args[0])); if (c === null) log('not a file', '#ff8888'); else log(c); }
+      else if (cmd === 'mkdir') { vfs.mkdir(abs(args[0])); log('ok'); }
+      else if (cmd === 'touch') { vfs.write(abs(args[0]), ''); log('ok'); }
+      else if (cmd === 'rm') { vfs.rm(abs(args[0])); log('ok'); }
+      else if (cmd === 'cp') { vfs.write(abs(args[1]), vfs.read(abs(args[0]))); log('ok'); }
+      else if (cmd === 'mv') { vfs.rename(abs(args[0]), abs(args[1])); log('ok'); }
+      else if (cmd === 'df') { const d = vfs.df(); log('Total: ' + fmtSize(d.total)); log('Used:  ' + fmtSize(d.used)); log('Free:  ' + fmtSize(d.free)); }
+      else if (cmd === 'stat') { const s = vfs.stat(abs(args[0])); if (!s) log('not found', '#ff8888'); else { log('Path: ' + s.path); log('Type: ' + s.type); log('Size: ' + fmtSize(s.size)); } }
+      else if (cmd === 'tree') { function w(p, pref) { const l = vfs.list(p) || []; l.forEach((it, i) => { const last = i === l.length - 1; log(pref + (last ? '└─ ' : '├─ ') + it.name); if (it.type === 'dir') w(it.path, pref + (last ? '   ' : '│  ')); }); } log(cwd); w(cwd, ''); }
+      else if (cmd === 'edit') { const p = abs(args[0]); if (!vfs.exists(p)) { log('not found', '#ff8888'); return; } openAppWindow({ id: 'editor', title: 'Editor — ' + p, type: 'builtin:editor', width: 600, height: 420, filePath: p }, vfs); }
+      else if (cmd === 'clear') out.innerHTML = '';
+      else if (cmd === 'kernel') { log('Kernel API available at window.__KERNEL__'); log('Try: __KERNEL__.notify("Hi", "From terminal")'); }
+      else if (cmd === 'sudo' && args.join(' ') === 'make me a sandwich') log('Okay. 🥪');
+      else log('Unknown: ' + cmd, '#ff8888');
+    } catch(e) { log('error: ' + e.message, '#ff8888'); }
+  };
+}
+
+function renderSettings(root, vfs) {
+  const wrap = document.createElement('div'); wrap.style.padding = '12px';
+  let theme = { wallpaper: '', accent: '#4af' };
+  try { const t = vfs.read('/etc/theme.json'); if (t) theme = Object.assign(theme, JSON.parse(t)); } catch(e) {}
+  const wps = ['linear-gradient(135deg,#0f2027,#203a43,#2c5364)', 'linear-gradient(135deg,#1a1a2e,#16213e)', 'linear-gradient(135deg,#232526,#414345)', 'linear-gradient(135deg,#42275a,#734b6d)', 'linear-gradient(135deg,#141e30,#243b55)', 'linear-gradient(180deg,#7ec8e3,#0a2540)'];
+  const acs = ['#4af', '#f5a', '#5f5', '#ff5', '#f85'];
+  wrap.innerHTML = `<h3 style="color:var(--accent);margin-bottom:14px;font-size:16px">Settings</h3><div style="font-size:11px;color:var(--fg-dim);margin-bottom:8px">Wallpaper</div><div id="wps" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px"></div><div style="font-size:11px;color:var(--fg-dim);margin-bottom:8px">Accent</div><div id="acs" style="display:flex;gap:8px;margin-bottom:18px"></div><button id="sv" style="background:linear-gradient(135deg,#4af,#1e6cff);color:#fff;border:none;padding:8px 20px;cursor:pointer;font-family:inherit;border-radius:6px;box-shadow:0 0 15px rgba(74,170,255,.4)">Save</button>`;
+  root.innerHTML = ''; root.appendChild(wrap);
+  wps.forEach(w => { const b = document.createElement('div'); b.style.cssText = `width:60px;height:38px;background:${w};border:2px solid ${w === theme.wallpaper ? '#4af' : 'rgba(255,255,255,.1)'};cursor:pointer;border-radius:6px;`; b.onclick = () => { theme.wallpaper = w; wrap.querySelectorAll('#wps div').forEach(x => x.style.borderColor = 'rgba(255,255,255,.1)'); b.style.borderColor = '#4af'; }; wrap.querySelector('#wps').appendChild(b); });
+  acs.forEach(a => { const b = document.createElement('div'); b.style.cssText = `width:30px;height:30px;background:${a};border:2px solid ${a === theme.accent ? '#fff' : 'rgba(255,255,255,.1)'};cursor:pointer;border-radius:50%;`; b.onclick = () => { theme.accent = a; wrap.querySelectorAll('#acs div').forEach(x => x.style.borderColor = 'rgba(255,255,255,.1)'); b.style.borderColor = '#fff'; }; wrap.querySelector('#acs').appendChild(b); });
+  wrap.querySelector('#sv').onclick = () => { try { vfs.write('/etc/theme.json', JSON.stringify(theme, null, 2)); applyTheme(theme); notify('Saved'); } catch(e) { msg('Settings', e.message); } };
+}
+
+function renderAbout(root, vfs) {
+  const sys = window.__SYS_CFG__ || {}, hw = window.__HW__ || {}, df = vfs.df(), part = vfs.part;
+  let fc = 0; for (const k in part.files) if (part.files[k].type === 'file') fc++;
+  root.innerHTML = `<div style="padding:18px;line-height:1.9;font-size:12px"><h2 style="color:var(--accent);margin-bottom:12px;font-size:20px">${sys.systemName} v${sys.version}</h2><div><span style="color:var(--fg-dim)">Partition:</span> ${part.label} (${part.sizeMB} MB)</div><div><span style="color:var(--fg-dim)">Used:</span> ${fmtSize(df.used)}</div><div><span style="color:var(--fg-dim)">Free:</span> ${fmtSize(df.free)}</div><div><span style="color:var(--fg-dim)">Files:</span> ${fc}</div><div style="margin-top:14px;color:var(--fg-dim)">CPU:</div><div>${hw.cpu.model} (${hw.cpu.cores} cores @ ${hw.cpu.speedMHz} MHz)</div><div style="color:var(--fg-dim);margin-top:6px">Memory:</div><div>${hw.memory.sizeMB} MB ${hw.memory.type}</div><div style="color:var(--fg-dim);margin-top:14px;font-size:11px">Built with Bootforge Project · v4</div></div>`;
+}
+
+/* =========================================================
+   MATRIX
+   ========================================================= */
+const KON = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a'];
+let ki = 0;
+function matrix() {
+  const wrap = $('#matrix'); wrap.style.display = 'block';
+  const c = $('#matrixCanvas'), ctx = c.getContext('2d');
+  c.width = window.innerWidth; c.height = window.innerHeight;
+  const cols = Math.floor(c.width / 14), drops = Array(cols).fill(1);
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789アカサタナ';
+  const iv = setInterval(() => {
+    ctx.fillStyle = 'rgba(0,0,0,.08)'; ctx.fillRect(0, 0, c.width, c.height);
+    ctx.fillStyle = '#4af'; ctx.font = '14px monospace';
+    for (let i = 0; i < drops.length; i++) {
+      ctx.fillText(chars[Math.floor(Math.random() * chars.length)], i * 14, drops[i] * 14);
+      if (drops[i] * 14 > c.height && Math.random() > .975) drops[i] = 0;
+      drops[i]++;
+    }
+  }, 40);
+  const stop = () => { clearInterval(iv); wrap.style.display = 'none'; document.removeEventListener('keydown', esc); };
+  const esc = e => { if (e.key === 'Escape') stop(); };
+  document.addEventListener('keydown', esc);
+  setTimeout(stop, 8000);
+}
+
+/* =========================================================
+   KEYBOARD
+   ========================================================= */
+document.addEventListener('keydown', e => {
+  if (e.key === KON[ki]) ki++; else ki = 0;
+  if (ki === KON.length) { ki = 0; matrix(); }
+
+  // Block shortcuts while in code editor
+  if (ceEl.style.display === 'flex') {
+    if (e.key === 'Escape') { closeCodeEditor(); e.preventDefault(); }
+    return;
+  }
+  if (lpEl.style.display === 'flex') {
+    if (e.key === 'Escape') { hide(lpEl); e.preventDefault(); }
+    return;
+  }
+
+  if (bootEl.style.display === 'flex') {
+    if (e.key === 'Delete') { e.preventDefault(); cancelBoot(); openBIOS(); return; }
+    if (e.key === 'F12') { e.preventDefault(); openBootMenu(); return; }
+    if (e.key === 'F8') { e.preventDefault(); msg('Safe Boot', 'Not implemented.'); return; }
+    if (e.key === 'Escape') { e.preventDefault(); cancelBoot(); return; }
+  }
+  if (bmEl.style.display === 'flex') {
+    if (e.key === 'Escape') { hide(bmEl); startBoot(); return; }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      const items = $('#bootmenuList').children; if (!items.length) return;
+      bmSel = (bmSel + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+      Array.from(items).forEach((it, i) => it.classList.toggle('sel', i === bmSel)); e.preventDefault();
+    }
+    if (e.key === 'Enter') { const it = $('#bootmenuList').children[bmSel]; if (it) it.click(); e.preventDefault(); }
+    return;
+  }
+  if (biosEl.style.display !== 'flex') return;
+  if (msgEl.style.display === 'flex' || pwdEl.style.display === 'flex' || instEl.style.display === 'flex') return;
+
+  const tab = BIOS_TABS[biosTab];
+  if (e.key === 'ArrowRight') { biosTab = (biosTab + 1) % BIOS_TABS.length; biosSel = 0; biosTableSel = 0; renderBIOS(); e.preventDefault(); }
+  else if (e.key === 'ArrowLeft') { biosTab = (biosTab - 1 + BIOS_TABS.length) % BIOS_TABS.length; biosSel = 0; biosTableSel = 0; renderBIOS(); e.preventDefault(); }
+  else if (e.key === 'ArrowDown') { biosSel = biosSel + 1; biosTableSel = biosTableSel + 1; renderBody(); e.preventDefault(); }
+  else if (e.key === 'ArrowUp') { biosSel = Math.max(0, biosSel - 1); biosTableSel = Math.max(0, biosTableSel - 1); renderBody(); e.preventDefault(); }
+  else if (e.key === 'Enter') { if (tab === 'Advanced' && ADV_ITEMS[biosSel]) applyAdvanced(ADV_ITEMS[biosSel], biosState.cfg); e.preventDefault(); }
+  else if (e.key === 'F10') { saveConfig(biosState.cfg); startBoot(); e.preventDefault(); }
+  else if (e.key === 'Escape') { startBoot(); e.preventDefault(); }
+});
+
+window.addEventListener('load', () => startBoot());
+</script>
+</body>
+</html>
