@@ -9,5 +9,5 @@ bootforge/
 
 ### URLs
 
-- **Landing**: `https://YOUR-USERNAME.github.io/bootforge/`
-- **Simulator**: `https://YOUR-USERNAME.github.io/bootforge/project/project.html`
+- **Landing**: `https://JacksonD969.github.io/bootforge/`
+- **Simulator**: `https://JacksonD969.github.io/bootforge/project/project.html`
